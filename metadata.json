@@ -1,0 +1,6 @@
+{
+  "name": "LibrePlay",
+  "description": "多源聚合影视发现与本地配置播放器，支持线路测速、选集连播、防误触全屏 HUD 与 M3U8 广告过滤。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

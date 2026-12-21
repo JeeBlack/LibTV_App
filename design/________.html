@@ -1,0 +1,302 @@
+<!DOCTYPE html><html lang="zh-CN" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LibrePlay — 我的与源管理中心</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="79aa1085f464c99a===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'electric-violet': '#7C5CFF',
+        'aurora-cyan': '#00E5FF',
+        'status-online': '#22C55E',
+        'on-status-online': '#052E16',
+        'status-warning': '#F59E0B',
+        'dark-primary': '#7C5CFF',
+        'dark-on-primary': '#0B0035',
+        'dark-primary-container': '#31009A',
+        'dark-on-primary-container': '#E6DEFF',
+        'dark-secondary': '#00E5FF',
+        'dark-on-secondary': '#001F24',
+        'dark-secondary-container': '#004F58',
+        'dark-on-secondary-container': '#9CF0FF',
+        'dark-tertiary': '#FFB780',
+        'dark-on-tertiary': '#4E2600',
+        'dark-error': '#FF5449',
+        'dark-on-error': '#410002',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#0F1115',
+        'dark-on-background': '#F0F2F7',
+        'dark-surface': '#0F1115',
+        'dark-surface-dim': '#0B0D10',
+        'dark-surface-bright': '#2C313C',
+        'dark-surface-container-lowest': '#0A0C0F',
+        'dark-surface-container-low': '#15181E',
+        'dark-surface-container': '#1A1D24',
+        'dark-surface-container-high': '#22262F',
+        'dark-surface-container-highest': '#2C313C',
+        'dark-on-surface': '#F0F2F7',
+        'dark-surface-variant': '#22262F',
+        'dark-on-surface-variant': '#A8ADB8',
+        'dark-outline': '#6E7485',
+        'dark-outline-variant': '#2C313C',
+        'dark-inverse-surface': '#F0F2F7',
+        'dark-inverse-on-surface': '#1A1D24',
+        'dark-inverse-primary': '#5E39E0',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Alata"', 'sans-serif'],
+        'headline': ['"Alata"', 'sans-serif'],
+        'title': ['"Alata"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-lg-mobile': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Alata:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased">
+
+  <div class="max-w-md mx-auto min-h-screen relative flex flex-col bg-dark-surface pb-28">
+
+    <!-- 顶部栏 -->
+    <header class="sticky top-0 z-30 bg-dark-surface/85 backdrop-blur-md px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-full bg-dark-primary-container text-dark-on-primary-container flex items-center justify-center font-headline text-title-md">
+          L
+        </div>
+        <div class="flex flex-col">
+          <h1 class="font-headline text-title-md text-dark-on-surface">我的 · Source Hub</h1>
+          <p class="text-body-sm text-dark-on-surface-variant">本地配置 · 无需登录</p>
+        </div>
+      </div>
+
+      <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="播放器设置" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-dark-surface-container text-dark-on-surface border border-dark-outline-variant hover:bg-dark-surface-container-high">
+        <span class="material-symbols-outlined text-title-md">settings</span>
+      </button>
+    </header>
+
+    <main class="flex-1 flex flex-col gap-6 px-4 pt-2">
+
+      <!-- 顶部板块：继续观看 -->
+      <section aria-label="继续观看" class="flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <h2 class="font-headline text-title-md text-dark-on-surface">继续观看</h2>
+          <button type="button" class="text-body-sm text-dark-on-surface-variant hover:text-dark-on-surface">清空记录</button>
+        </div>
+
+        <div class="flex items-start gap-3 overflow-x-auto no-scrollbar pb-1">
+          <!-- History Card 1 -->
+          <a href="../detail-player/DetailPlayer.html" class="w-56 shrink-0 flex flex-col gap-2 group">
+            <div class="relative aspect-video w-full rounded-md overflow-hidden bg-dark-surface-container border border-dark-outline-variant">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCi0raNxoHyIAsaNKY0XyCmXdxkg5JUk4GBkkA6GW1_1MinrOZnW98Vfq_SDjC-nrHfmLXIuH0I9og08bbh3yo2opZAFx94gp0MkbqgMCLDNhZjFDnQSN0YdnFRtofl8-IKHQe9iMusnWNxewU_gq5dQjtKW_PrN37ofTGwjUbxhZSWvd24xB9nlg8uPxYi9Wn5XLgbSxj6tgWizHD5ahTxV87hW1-q6Nm1TGwCvJN5QO4Tg0ns-nJlhgIWkEEE" alt="繁花 第08集" class="w-full h-full object-cover" data-stitch-original-src="d2d82a9d03629d93===../../images/still_blossoms_watch.jpg">
+              <div class="absolute inset-0 bg-gradient-to-t from-dark-surface/75 via-transparent to-transparent"></div>
+              <span class="absolute top-2 right-2 inline-flex items-center justify-center w-7 h-7 rounded-full bg-dark-surface/75 backdrop-blur-md text-dark-on-surface">
+                <span class="material-symbols-outlined text-body-md" style="font-variation-settings: &#39;FILL&#39; 1;">play_arrow</span>
+              </span>
+              <!-- 紫罗兰色播放进度条 -->
+              <div class="absolute inset-x-0 bottom-0 h-1 bg-dark-surface-container-highest">
+                <div class="w-2/3 h-full bg-dark-primary"></div>
+              </div>
+            </div>
+            <p class="text-body-sm text-dark-on-surface font-label tabular-nums truncate">《繁花》· 看到第 08 集 32:10</p>
+          </a>
+
+          <!-- History Card 2 -->
+          <a href="../detail-player/DetailPlayer.html" class="w-56 shrink-0 flex flex-col gap-2 group">
+            <div class="relative aspect-video w-full rounded-md overflow-hidden bg-dark-surface-container border border-dark-outline-variant">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrA6TuHG_fNmJBzzBGtEDVvGwOkGQbtwcO-50_QSrKpb_BZCw7cce5CEbG28hI7Dn-j_Q_6Mnnzj_HPH0ieTCdv0u4HXPuN37u_kOQAK3RoF3RA0GmhCxmWcbjnBaMEBg6fOG63zKAJO3jJkF9Loz-15ICU1eAxG6QuY04-niGH-1dTEjX9tPlD3mMLIb6SXWjttocklY2qnMAkRQj87zxl8ENLazvFf5bA2chi9yPwIUvbYviOmKvxFFavYF20" alt="双城之战 第03集" class="w-full h-full object-cover" data-stitch-original-src="230430513c41f34d===../../images/still_arcane_watch.jpg">
+              <div class="absolute inset-0 bg-gradient-to-t from-dark-surface/75 via-transparent to-transparent"></div>
+              <span class="absolute top-2 right-2 inline-flex items-center justify-center w-7 h-7 rounded-full bg-dark-surface/75 backdrop-blur-md text-dark-on-surface">
+                <span class="material-symbols-outlined text-body-md" style="font-variation-settings: &#39;FILL&#39; 1;">play_arrow</span>
+              </span>
+              <div class="absolute inset-x-0 bottom-0 h-1 bg-dark-surface-container-highest">
+                <div class="w-1/3 h-full bg-dark-primary"></div>
+              </div>
+            </div>
+            <p class="text-body-sm text-dark-on-surface font-label tabular-nums truncate">《双城之战》· 看到第 03 集 14:25</p>
+          </a>
+        </div>
+      </section>
+
+      <!-- 核心板块：视频源管理 -->
+      <section aria-label="视频源管理" class="flex flex-col gap-3.5">
+        <div class="flex items-center justify-between">
+          <h2 class="font-headline text-title-md text-dark-on-surface">视频源管理</h2>
+          <span class="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums">6/7 已启用</span>
+        </div>
+
+        <!-- 顶部操作栏 -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <!-- COMPONENT: button-primary -->
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-sm hover:opacity-90 active:scale-95 transition-transform duration-state-change ease-state-change">
+            <span data-design-text-token="label-sm">+ 导入 JSON 订阅源</span>
+          </button>
+
+          <!-- COMPONENT: button-secondary -->
+          <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-full bg-dark-surface-container-high text-dark-on-surface border border-dark-outline-variant font-label text-label-sm hover:bg-dark-surface-container-highest active:scale-95 transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-body-md text-dark-secondary" aria-hidden="true">speed</span>
+            <span data-design-text-token="label-sm">一键全部测速</span>
+          </button>
+        </div>
+
+        <!-- 全局开关项 -->
+        <!-- COMPONENT: toggle-label -->
+        <label data-component-id="toggle-label" data-component-type="toggle" data-component-variant="with-label" class="flex items-center justify-between gap-3 p-3.5 rounded-lg bg-dark-surface-container border border-dark-outline-variant cursor-pointer">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="material-symbols-outlined text-title-md text-dark-secondary shrink-0" aria-hidden="true">shield</span>
+            <span data-design-text-token="body-md" class="text-body-md text-dark-on-surface truncate">智能过滤 M3U8 插播广告（已开启）</span>
+          </div>
+          <button type="button" role="switch" aria-checked="true" class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-dark-primary transition-colors duration-state-change ease-state-change">
+            <span class="inline-block h-4 w-4 translate-x-6 rounded-full bg-dark-on-primary transition-transform duration-state-change ease-state-change"></span>
+          </button>
+        </label>
+
+        <!-- 已配置源列表 -->
+        <div class="flex flex-col gap-2.5">
+
+          <!-- Source 1: Online -->
+          <div class="p-3.5 rounded-lg bg-dark-surface-container border border-dark-outline-variant flex items-center justify-between gap-3">
+            <div class="flex flex-col gap-0.5 min-w-0">
+              <span class="font-title text-title-md text-dark-on-surface truncate">极速资源站</span>
+              <span class="font-mono text-mono-sm text-dark-on-surface-variant truncate">api.jisuzy.com/provide/vod</span>
+            </div>
+            <div class="flex items-center gap-2.5 shrink-0">
+              <span class="px-2 py-0.5 rounded-sm bg-status-online/15 text-status-online font-mono text-mono-sm tabular-nums">92ms 正常</span>
+              <button data-component-id="toggle-standard-on" data-component-type="toggle" data-component-variant="standard" type="button" role="switch" aria-checked="true" aria-label="启用极速资源站" class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-dark-primary">
+                <span class="inline-block h-4 w-4 translate-x-6 rounded-full bg-dark-on-primary"></span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Source 2: Online -->
+          <div class="p-3.5 rounded-lg bg-dark-surface-container border border-dark-outline-variant flex items-center justify-between gap-3">
+            <div class="flex flex-col gap-0.5 min-w-0">
+              <span class="font-title text-title-md text-dark-on-surface truncate">非凡影视 CMS</span>
+              <span class="font-mono text-mono-sm text-dark-on-surface-variant truncate">cj.ffzyapi.com/api.php</span>
+            </div>
+            <div class="flex items-center gap-2.5 shrink-0">
+              <span class="px-2 py-0.5 rounded-sm bg-status-online/15 text-status-online font-mono text-mono-sm tabular-nums">85ms 正常</span>
+              <button data-component-id="toggle-standard-on" data-component-type="toggle" data-component-variant="standard" type="button" role="switch" aria-checked="true" aria-label="启用非凡影视 CMS" class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-dark-primary">
+                <span class="inline-block h-4 w-4 translate-x-6 rounded-full bg-dark-on-primary"></span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Source 3: Online -->
+          <div class="p-3.5 rounded-lg bg-dark-surface-container border border-dark-outline-variant flex items-center justify-between gap-3">
+            <div class="flex flex-col gap-0.5 min-w-0">
+              <span class="font-title text-title-md text-dark-on-surface truncate">量子直链资源</span>
+              <span class="font-mono text-mono-sm text-dark-on-surface-variant truncate">cj.lziapi.com/api.php</span>
+            </div>
+            <div class="flex items-center gap-2.5 shrink-0">
+              <span class="px-2 py-0.5 rounded-sm bg-status-online/15 text-status-online font-mono text-mono-sm tabular-nums">140ms 正常</span>
+              <button data-component-id="toggle-standard-on" data-component-type="toggle" data-component-variant="standard" type="button" role="switch" aria-checked="true" aria-label="启用量子直链资源" class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-dark-primary">
+                <span class="inline-block h-4 w-4 translate-x-6 rounded-full bg-dark-on-primary"></span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Source 4: Timeout / Disabled -->
+          <div class="p-3.5 rounded-lg bg-dark-surface-container border border-dark-outline-variant flex items-center justify-between gap-3">
+            <div class="flex flex-col gap-0.5 min-w-0">
+              <span class="font-title text-title-md text-dark-on-surface-variant truncate">星空备用节点</span>
+              <span class="font-mono text-mono-sm text-dark-on-surface-variant truncate">vod.xkzy.org/api.php</span>
+            </div>
+            <div class="flex items-center gap-2.5 shrink-0">
+              <span class="px-2 py-0.5 rounded-sm bg-dark-error-container text-dark-on-error-container font-label text-label-sm">超时失效</span>
+              <button data-component-id="toggle-standard" data-component-type="toggle" data-component-variant="standard" type="button" role="switch" aria-checked="false" aria-label="启用星空备用节点" class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-dark-surface-container-highest border border-dark-outline">
+                <span class="inline-block h-4 w-4 translate-x-1 rounded-full bg-dark-on-surface-variant"></span>
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+    </main>
+
+    <!-- 底部悬浮导航栏 -->
+    <nav aria-label="主导航" class="fixed bottom-4 inset-x-4 max-w-sm mx-auto z-40 rounded-full bg-dark-surface-container/85 backdrop-blur-md border border-dark-outline-variant px-3 py-1.5 flex items-center justify-around">
+      <a href="../home/Home.html" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-dark-on-surface-variant hover:text-dark-on-surface font-label text-label-sm transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined text-title-md">home</span>
+        <span>首页</span>
+      </a>
+      <a href="../search/Search.html" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-dark-on-surface-variant hover:text-dark-on-surface font-label text-label-sm transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined text-title-md">search</span>
+        <span>搜索</span>
+      </a>
+      <a href="SourceHub.html" aria-current="page" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-sm">
+        <span class="material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;">person</span>
+        <span>我的</span>
+      </a>
+    </nav>
+
+  </div>
+
+
+
+</body></html>

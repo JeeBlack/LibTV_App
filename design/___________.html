@@ -1,0 +1,312 @@
+<!DOCTYPE html><html lang="zh-CN" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LibrePlay — 首页 · 发现与海报墙</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="79aa1085f464c99a===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'electric-violet': '#7C5CFF',
+        'aurora-cyan': '#00E5FF',
+        'status-online': '#22C55E',
+        'on-status-online': '#052E16',
+        'status-warning': '#F59E0B',
+        'dark-primary': '#7C5CFF',
+        'dark-on-primary': '#0B0035',
+        'dark-primary-container': '#31009A',
+        'dark-on-primary-container': '#E6DEFF',
+        'dark-secondary': '#00E5FF',
+        'dark-on-secondary': '#001F24',
+        'dark-secondary-container': '#004F58',
+        'dark-on-secondary-container': '#9CF0FF',
+        'dark-tertiary': '#FFB780',
+        'dark-on-tertiary': '#4E2600',
+        'dark-error': '#FF5449',
+        'dark-on-error': '#410002',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#0F1115',
+        'dark-on-background': '#F0F2F7',
+        'dark-surface': '#0F1115',
+        'dark-surface-dim': '#0B0D10',
+        'dark-surface-bright': '#2C313C',
+        'dark-surface-container-lowest': '#0A0C0F',
+        'dark-surface-container-low': '#15181E',
+        'dark-surface-container': '#1A1D24',
+        'dark-surface-container-high': '#22262F',
+        'dark-surface-container-highest': '#2C313C',
+        'dark-on-surface': '#F0F2F7',
+        'dark-surface-variant': '#22262F',
+        'dark-on-surface-variant': '#A8ADB8',
+        'dark-outline': '#6E7485',
+        'dark-outline-variant': '#2C313C',
+        'dark-inverse-surface': '#F0F2F7',
+        'dark-inverse-on-surface': '#1A1D24',
+        'dark-inverse-primary': '#5E39E0',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Alata"', 'sans-serif'],
+        'headline': ['"Alata"', 'sans-serif'],
+        'title': ['"Alata"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-lg-mobile': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Alata:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased">
+
+  <div class="max-w-md mx-auto min-h-screen relative flex flex-col bg-dark-surface pb-28">
+
+    <!-- 顶部栏 -->
+    <header class="sticky top-0 z-30 bg-dark-surface/85 backdrop-blur-md px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <!-- App Logo -->
+        <a href="Home.html" class="flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-primary rounded-md">
+          <svg class="w-7 h-7 shrink-0" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <rect width="32" height="32" rx="9" fill="#1A1D24"></rect>
+            <path d="M11 9.5L23 16L11 22.5V9.5Z" fill="#7C5CFF"></path>
+            <path d="M11 9.5L17 16L11 22.5V9.5Z" fill="#00E5FF" fill-opacity="0.85"></path>
+          </svg>
+          <span class="font-headline text-title-md text-dark-on-surface tracking-tight">LibrePlay</span>
+        </a>
+
+        <!-- 数据源切换胶囊按钮 -->
+        <!-- COMPONENT: chip-with-icon -->
+        <button data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-dark-surface-container text-dark-on-surface border border-dark-outline-variant hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+          <span class="w-2 h-2 rounded-full bg-status-online shrink-0" aria-hidden="true"></span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">主站：极速资源 ▾</span>
+        </button>
+      </div>
+
+      <!-- 右侧圆角搜索入口图标 -->
+      <!-- COMPONENT: button-icon -->
+      <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="搜索影视" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-dark-surface-container text-dark-on-surface border border-dark-outline-variant hover:bg-dark-surface-container-high active:scale-95 transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined text-title-md">search</span>
+      </button>
+    </header>
+
+    <main class="flex-1 flex flex-col gap-5 px-4 pt-1">
+
+      <!-- 分类导航 -->
+      <nav aria-label="影视分类" class="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+        <!-- COMPONENT: chip-action-active -->
+        <button data-component-id="chip-action-active" data-component-type="chip" data-component-variant="filter" aria-pressed="true" type="button" class="shrink-0 inline-flex items-center justify-center px-4 py-1.5 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-lg">推荐</span>
+        </button>
+
+        <!-- COMPONENT: chip-action -->
+        <button data-component-id="chip-action" data-component-type="chip" data-component-variant="action" type="button" class="shrink-0 inline-flex items-center justify-center px-4 py-1.5 rounded-full bg-dark-surface-container text-dark-on-surface-variant border border-dark-outline-variant hover:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">电影</span>
+        </button>
+
+        <button data-component-id="chip-action" data-component-type="chip" data-component-variant="action" type="button" class="shrink-0 inline-flex items-center justify-center px-4 py-1.5 rounded-full bg-dark-surface-container text-dark-on-surface-variant border border-dark-outline-variant hover:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">电视剧</span>
+        </button>
+
+        <button data-component-id="chip-action" data-component-type="chip" data-component-variant="action" type="button" class="shrink-0 inline-flex items-center justify-center px-4 py-1.5 rounded-full bg-dark-surface-container text-dark-on-surface-variant border border-dark-outline-variant hover:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">动漫</span>
+        </button>
+
+        <button data-component-id="chip-action" data-component-type="chip" data-component-variant="action" type="button" class="shrink-0 inline-flex items-center justify-center px-4 py-1.5 rounded-full bg-dark-surface-container text-dark-on-surface-variant border border-dark-outline-variant hover:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">综艺</span>
+        </button>
+      </nav>
+
+      <!-- 焦点轮播：16:9 热门大片宽幅横版海报卡片 -->
+      <section aria-label="焦点推荐">
+        <div class="relative aspect-video w-full rounded-lg overflow-hidden bg-dark-surface-container border border-dark-outline-variant">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrAyTZvgXPrQ94VfxnxlPZBLrJocfJtdVXp5XMylxDHi1TJc9W7vDK1M7z-YpN4ZT4uug4unLBDKHs6u8ZoIAMQoeIgKVrKpf8Kp45vdyIgUzPO5hYAghVZ846lcjRUZXBahmIifeLz1UFe-6cJflfjufA465Y3Vnni81LIHBxbBdKAjbNT3bNGzmSJbKbo1G3acD5O7--V93bJq7VzIrqc-MiGB-27WmAWxdnM8sqf039Uchg" alt="沙丘 2 宽幅剧照" class="w-full h-full object-cover" data-stitch-original-src="88b8f365f0378029===../../images/hero_dune.jpg">
+          <div class="absolute inset-0 bg-gradient-to-t from-dark-surface via-dark-surface/45 to-transparent"></div>
+          <div class="absolute inset-x-0 bottom-0 p-4 flex items-end justify-between gap-3">
+            <div class="flex flex-col gap-1 min-w-0">
+              <h1 class="font-headline text-headline-lg-mobile text-dark-on-surface">沙丘 2</h1>
+              <p class="text-body-sm text-dark-on-surface-variant tabular-nums">2024 · 科幻 / 史诗 · 8.9 分</p>
+            </div>
+            <!-- COMPONENT: button-with-icon -->
+            <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-dark-surface-container/80 backdrop-blur-md text-dark-on-surface border border-dark-outline-variant hover:bg-dark-surface-container-high active:scale-95 transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-title-md text-dark-primary" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">play_arrow</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">立即播放</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 主体网格：3 列对齐竖版影视海报瀑布流网格 -->
+      <section aria-label="热门发现" class="flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <h2 class="font-headline text-title-md text-dark-on-surface">正在热播</h2>
+          <span class="text-body-sm text-dark-on-surface-variant">极速资源 · 实时同步</span>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3 items-stretch">
+          <!-- Item 1 -->
+          <a href="#detail-joy" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="flex flex-col gap-1.5 group">
+            <div class="relative aspect-[2/3] w-full rounded-md overflow-hidden bg-dark-surface-container border border-dark-outline-variant">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrAHCokfYT1Bh_yP5S6dE-LJXy5szPV69L1Of1e7BtWrLspn3uT4QVGsCl-roRT9oaQHRuuTmFm_Lbvp5KwzUgQCeZBCmWsn-BNYGnSAsbsLC3LL4LPWlL4wuOfbnWDH-tkvI3ae4uUQumJSn9YKG60XtWeAWm9QAH-OMtp2HwXAEo-O72m2iTTay3G77l6Epw_p8kRILnfdsnniUi4h1cgdiqzGeF80VXlSY2Sr3t5UNXR9v8yFY1Eel-rXB1o" alt="庆余年 第二季" class="w-full h-full object-cover" data-stitch-original-src="0bc427f6ee12a94c===../../images/poster_joy_of_life.jpg">
+              <span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-sm bg-dark-surface/80 backdrop-blur-md text-dark-on-surface font-label text-label-sm tabular-nums">更新至14集</span>
+            </div>
+            <h3 data-design-text-token="body-sm" class="text-body-sm text-dark-on-surface font-label truncate">庆余年 第二季</h3>
+          </a>
+
+          <!-- Item 2 -->
+          <a href="#detail-blossoms" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="flex flex-col gap-1.5 group">
+            <div class="relative aspect-[2/3] w-full rounded-md overflow-hidden bg-dark-surface-container border border-dark-outline-variant">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBGbKFA5rROU_6oDQ4XxqIHqV3QAaP-Klm91UsfaAgzzDCCbhY8n4gNUI5jXQWD05egpDTd8z0PPUvcxPp5scsZG6O3ErLZSR7JGvWHYdqb6zzt4nQaQYQGu20_q2WDLO_qZ-L8sPgr1mw7pIL0TzFNk1s4zMTf9idOkrSWQXQqbh014dxg6UoitaZk232N2ygrQH4RwBC7YOZUdm759rp5GUP_DMopSwoCVADHU6p-h0MNjxguv9-9hBs" alt="繁花" class="w-full h-full object-cover" data-stitch-original-src="742db9d1df8cb3df===../../images/poster_blossoms.jpg">
+              <span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-sm bg-dark-surface/80 backdrop-blur-md text-dark-on-surface font-label text-label-sm">4K HDR</span>
+            </div>
+            <h3 data-design-text-token="body-sm" class="text-body-sm text-dark-on-surface font-label truncate">繁花</h3>
+          </a>
+
+          <!-- Item 3 -->
+          <a href="#detail-threebody" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="flex flex-col gap-1.5 group">
+            <div class="relative aspect-[2/3] w-full rounded-md overflow-hidden bg-dark-surface-container border border-dark-outline-variant">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDUtFQUzs8Ubv5bhf9bnTRfGlw_AI1OUACFjCvyYsQRXS45Uf6NKIEaVoRGgtt-BF2rmNKDSep1eTEDVoTxvCNepHzEgiUPd0xN3pW4gN3Entam5OzpqPxjUWrkBKTMc2-MxIOK5oy2Ly5ymxkAfi2vM3keseNIPTuhlNIq6AIDhU47NbZyDniXdjJHYWBE1_BidKd7_AwPMq4yfkInODYeEsiFegxN6P3J8W_rT8nE_g-qTKXJtjJ3Vejtvg" alt="三体" class="w-full h-full object-cover" data-stitch-original-src="e614539e18f9e8c5===../../images/poster_three_body.jpg">
+              <span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-sm bg-dark-surface/80 backdrop-blur-md text-dark-on-surface font-label text-label-sm">HD</span>
+            </div>
+            <h3 data-design-text-token="body-sm" class="text-body-sm text-dark-on-surface font-label truncate">三体</h3>
+          </a>
+
+          <!-- Item 4 -->
+          <a href="#detail-oppenheimer" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="flex flex-col gap-1.5 group">
+            <div class="relative aspect-[2/3] w-full rounded-md overflow-hidden bg-dark-surface-container border border-dark-outline-variant">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrAXupKEvruWwSKiP6b8O0hU1sV6sXZro4PtU_UJwwXg_vacDJNK03hmPALRipo4cT-Q85ImQVuHWzPXkz-C0wKiAc3CCLS602stazu_bQhCzTL47OUl01Uc2A90WqWtGSTJ-nIOozvgpwJyGjUOPAk-9eoT7i_67zPE-6L00_RbH-O12YVd5bLwSAu0de6XFRAYXG8sQt7o9VwyzGaurhLF5TBB7_5XIBD-KwM0Yn0bYD4YDc_L4noMtppTxHU" alt="奥本海默" class="w-full h-full object-cover" data-stitch-original-src="6cfb0b4e993ea954===../../images/poster_oppenheimer.jpg">
+              <span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-sm bg-dark-surface/80 backdrop-blur-md text-dark-on-surface font-label text-label-sm">4K</span>
+            </div>
+            <h3 data-design-text-token="body-sm" class="text-body-sm text-dark-on-surface font-label truncate">奥本海默</h3>
+          </a>
+
+          <!-- Item 5 -->
+          <a href="#detail-suzume" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="flex flex-col gap-1.5 group">
+            <div class="relative aspect-[2/3] w-full rounded-md overflow-hidden bg-dark-surface-container border border-dark-outline-variant">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDJYHnoo9iIbFtd42JNMj_7MKksnJ3AOoBKq8tG2YBy_gQQ6X9j87JJTM_H90XxBrAufHR-XHwRtY3Up8EQLqjZ8UYwu2WV0QXul2hYUNuBUFVWLDIHmqqKT0q9IUf1ENPZA6C6I_GEqzsk3_N39WX5_okZzkcF2J8f3Dxv1WnVRGr1kw3lTYJKUnMYf-3jiFBqTPAXyIkRY6gjJUE8dk_HRQ60qa7gY-4U3eOUntqejmp48OKwd50" alt="铃芽之旅" class="w-full h-full object-cover" data-stitch-original-src="3efa68687961b16d===../../images/poster_suzume.jpg">
+              <span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-sm bg-dark-surface/80 backdrop-blur-md text-dark-on-surface font-label text-label-sm">HD</span>
+            </div>
+            <h3 data-design-text-token="body-sm" class="text-body-sm text-dark-on-surface font-label truncate">铃芽之旅</h3>
+          </a>
+
+          <!-- Item 6 -->
+          <a href="#detail-arcane" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="flex flex-col gap-1.5 group">
+            <div class="relative aspect-[2/3] w-full rounded-md overflow-hidden bg-dark-surface-container border border-dark-outline-variant">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCIr_on3HjWBEXSeZjSaQyf7C01dgiGGFwb5EjxFBXIAoQSJhZMYnT6G1SDp5FpGNgipqNFZ1IVr6RU61NFZ5AHTpIXLwZfxynzOblbKw-DuuvIUlA2EyOMB8R_SOOf90vH_liAqMAESi_-Z7sE0wFTBwTix8ofSI7MHhPuro-9aOHFSzj8vxi00qegD_j4NPiIxhpTKPbbDl7Hv4LXH-YaJnr8Vna6BjG7b0m4BCPIlHnNJfBGIJZP" alt="双城之战 第二季" class="w-full h-full object-cover" data-stitch-original-src="bacc1fb2c1231c51===../../images/poster_arcane.jpg">
+              <span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-sm bg-dark-surface/80 backdrop-blur-md text-dark-on-surface font-label text-label-sm tabular-nums">更新至09集</span>
+            </div>
+            <h3 data-design-text-token="body-sm" class="text-body-sm text-dark-on-surface font-label truncate">双城之战 第二季</h3>
+          </a>
+
+          <!-- Item 7 -->
+          <a href="#detail-wandering" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="flex flex-col gap-1.5 group">
+            <div class="relative aspect-[2/3] w-full rounded-md overflow-hidden bg-dark-surface-container border border-dark-outline-variant">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrC1pmb1eeOIIb3yXMlVcpTYhYLTUJ69i2OFHfw0aIWs6F-TLMq7K21Blv5KBEXTr798Z8yA1mzFNlik0RNtlNfiKlhVf4qlL9hbbZQiHqZsARd7m4DU-ujy5KGYHE2tPktIi-xXXCbrluGqb_5pUsaGraF-eWCHcJBdVB0wL2Pf42LfljTZvKwEeaVUXU_3z7zHPvva9uHm41HO6nyc-qmwuaoi0EM8Y45wK_kqPkvDaaa0ZSgVUxADu1523ypZqLCr" alt="流浪地球 2" class="w-full h-full object-cover" data-stitch-original-src="a3e4a08a1ea1dee2===../../images/poster_wandering_earth.jpg">
+              <span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-sm bg-dark-surface/80 backdrop-blur-md text-dark-on-surface font-label text-label-sm">HD</span>
+            </div>
+            <h3 data-design-text-token="body-sm" class="text-body-sm text-dark-on-surface font-label truncate">流浪地球 2</h3>
+          </a>
+
+          <!-- Item 8 -->
+          <a href="#detail-longest" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="flex flex-col gap-1.5 group">
+            <div class="relative aspect-[2/3] w-full rounded-md overflow-hidden bg-dark-surface-container border border-dark-outline-variant">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBk-kSLaXUiQ8wEYBraQxpLTY5tKGNgWGrW-vzdRrQJEBNjEY-nzdh3qZRjUloCwxZZwCKRB4H8YLqcTWHdFAAYUhrjUn9G3LvJLTpLlEVAiXI0WIzHSl1D0oVk1TF7TeQlEQ7CQaZ8IHdW5nOg_aNk-d6XwD6mJlgt6cg0VvIiM2B71T9ToOyqT_oRgMfYFpEUzHLINzUmcH2YMUgmNNvNVGvL3r9ycaTdjuLkBeN0JBPap5VSDiO9l3OHeQ" alt="长安十二时辰" class="w-full h-full object-cover" data-stitch-original-src="0e13fb95665b1cb6===../../images/poster_longest_day.jpg">
+              <span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-sm bg-dark-surface/80 backdrop-blur-md text-dark-on-surface font-label text-label-sm">全48集</span>
+            </div>
+            <h3 data-design-text-token="body-sm" class="text-body-sm text-dark-on-surface font-label truncate">长安十二时辰</h3>
+          </a>
+
+          <!-- Item 9 -->
+          <a href="#detail-joy1" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="flex flex-col gap-1.5 group">
+            <div class="relative aspect-[2/3] w-full rounded-md overflow-hidden bg-dark-surface-container border border-dark-outline-variant">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrAHCokfYT1Bh_yP5S6dE-LJXy5szPV69L1Of1e7BtWrLspn3uT4QVGsCl-roRT9oaQHRuuTmFm_Lbvp5KwzUgQCeZBCmWsn-BNYGnSAsbsLC3LL4LPWlL4wuOfbnWDH-tkvI3ae4uUQumJSn9YKG60XtWeAWm9QAH-OMtp2HwXAEo-O72m2iTTay3G77l6Epw_p8kRILnfdsnniUi4h1cgdiqzGeF80VXlSY2Sr3t5UNXR9v8yFY1Eel-rXB1o" alt="庆余年 第一季" class="w-full h-full object-cover" data-stitch-original-src="0bc427f6ee12a94c===../../images/poster_joy_of_life.jpg">
+              <span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-sm bg-dark-surface/80 backdrop-blur-md text-dark-on-surface font-label text-label-sm">全46集</span>
+            </div>
+            <h3 data-design-text-token="body-sm" class="text-body-sm text-dark-on-surface font-label truncate">庆余年 第一季</h3>
+          </a>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- 底部悬浮导航栏 -->
+    <nav aria-label="主导航" class="fixed bottom-4 inset-x-4 max-w-sm mx-auto z-40 rounded-full bg-dark-surface-container/85 backdrop-blur-md border border-dark-outline-variant px-3 py-1.5 flex items-center justify-around">
+      <a href="Home.html" aria-current="page" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-sm">
+        <span class="material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;">home</span>
+        <span>首页</span>
+      </a>
+      <a href="../search/Search.html" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-dark-on-surface-variant hover:text-dark-on-surface font-label text-label-sm transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined text-title-md">search</span>
+        <span>搜索</span>
+      </a>
+      <a href="../source-hub/SourceHub.html" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-dark-on-surface-variant hover:text-dark-on-surface font-label text-label-sm transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined text-title-md">person</span>
+        <span>我的</span>
+      </a>
+    </nav>
+
+  </div>
+
+
+
+</body></html>

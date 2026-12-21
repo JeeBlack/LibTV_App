@@ -1,0 +1,282 @@
+<!DOCTYPE html><html lang="zh-CN" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LibrePlay — 聚合搜索与多源结果</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="79aa1085f464c99a===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'electric-violet': '#7C5CFF',
+        'aurora-cyan': '#00E5FF',
+        'status-online': '#22C55E',
+        'on-status-online': '#052E16',
+        'status-warning': '#F59E0B',
+        'dark-primary': '#7C5CFF',
+        'dark-on-primary': '#0B0035',
+        'dark-primary-container': '#31009A',
+        'dark-on-primary-container': '#E6DEFF',
+        'dark-secondary': '#00E5FF',
+        'dark-on-secondary': '#001F24',
+        'dark-secondary-container': '#004F58',
+        'dark-on-secondary-container': '#9CF0FF',
+        'dark-tertiary': '#FFB780',
+        'dark-on-tertiary': '#4E2600',
+        'dark-error': '#FF5449',
+        'dark-on-error': '#410002',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#0F1115',
+        'dark-on-background': '#F0F2F7',
+        'dark-surface': '#0F1115',
+        'dark-surface-dim': '#0B0D10',
+        'dark-surface-bright': '#2C313C',
+        'dark-surface-container-lowest': '#0A0C0F',
+        'dark-surface-container-low': '#15181E',
+        'dark-surface-container': '#1A1D24',
+        'dark-surface-container-high': '#22262F',
+        'dark-surface-container-highest': '#2C313C',
+        'dark-on-surface': '#F0F2F7',
+        'dark-surface-variant': '#22262F',
+        'dark-on-surface-variant': '#A8ADB8',
+        'dark-outline': '#6E7485',
+        'dark-outline-variant': '#2C313C',
+        'dark-inverse-surface': '#F0F2F7',
+        'dark-inverse-on-surface': '#1A1D24',
+        'dark-inverse-primary': '#5E39E0',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Alata"', 'sans-serif'],
+        'headline': ['"Alata"', 'sans-serif'],
+        'title': ['"Alata"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-lg-mobile': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Alata:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased">
+
+  <div class="max-w-md mx-auto min-h-screen relative flex flex-col bg-dark-surface pb-28">
+
+    <!-- 顶部激活态圆角搜索输入框 + 取消按钮 -->
+    <header class="sticky top-0 z-30 bg-dark-surface/85 backdrop-blur-md px-4 py-3 flex items-center gap-3">
+      <!-- COMPONENT: searchbar-standard -->
+      <form data-component-id="searchbar-standard" data-component-type="searchbar" data-component-variant="standard" role="search" class="flex-1 flex items-center gap-2 px-3.5 py-2 rounded-full bg-dark-surface-container border border-dark-primary/80 focus-within:border-dark-primary">
+        <span class="material-symbols-outlined text-title-md text-dark-primary shrink-0">search</span>
+        <input id="search-input-01" type="search" aria-label="搜索片名、演员或关键词" value="庆余年" placeholder="输入片名聚合全网资源..." class="w-full bg-transparent border-0 p-0 text-body-md text-dark-on-surface placeholder:text-dark-on-surface-variant focus:ring-0">
+        <button type="button" aria-label="清除搜索关键词" class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-dark-surface-container-high text-dark-on-surface-variant hover:text-dark-on-surface shrink-0">
+          <span class="material-symbols-outlined text-body-sm">close</span>
+        </button>
+      </form>
+
+      <button type="button" class="shrink-0 font-label text-label-lg text-dark-on-surface-variant hover:text-dark-on-surface px-1 py-1.5 transition-colors duration-state-change ease-state-change">
+        取消
+      </button>
+    </header>
+
+    <main class="flex-1 flex flex-col gap-4 px-4 pt-1">
+
+      <!-- 筛选统计条 -->
+      <div class="flex items-center justify-between px-1">
+        <p class="text-body-sm text-dark-on-surface-variant tabular-nums">
+          已从 <span class="text-dark-on-surface font-label">6</span> 个启用源中聚合出 <span class="text-dark-secondary font-label">4</span> 条结果
+        </p>
+        <span class="inline-flex items-center gap-1 text-label-sm text-dark-on-surface-variant">
+          <span class="material-symbols-outlined text-body-sm text-status-online">bolt</span>
+          <span>按延迟排序</span>
+        </span>
+      </div>
+
+      <!-- 搜索结果列表：左图右文横向大卡片 -->
+      <section aria-label="聚合搜索结果" class="flex flex-col gap-3">
+
+        <!-- Result 1 -->
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="p-3 rounded-lg bg-dark-surface-container border border-dark-outline-variant flex gap-3.5 items-stretch">
+          <div class="w-24 shrink-0 aspect-[2/3] rounded-md overflow-hidden bg-dark-surface-container-high border border-dark-outline-variant">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAHCokfYT1Bh_yP5S6dE-LJXy5szPV69L1Of1e7BtWrLspn3uT4QVGsCl-roRT9oaQHRuuTmFm_Lbvp5KwzUgQCeZBCmWsn-BNYGnSAsbsLC3LL4LPWlL4wuOfbnWDH-tkvI3ae4uUQumJSn9YKG60XtWeAWm9QAH-OMtp2HwXAEo-O72m2iTTay3G77l6Epw_p8kRILnfdsnniUi4h1cgdiqzGeF80VXlSY2Sr3t5UNXR9v8yFY1Eel-rXB1o" alt="庆余年 第二季" class="w-full h-full object-cover" data-stitch-original-src="0bc427f6ee12a94c===../../images/poster_joy_of_life.jpg">
+          </div>
+          <div class="flex-1 min-w-0 flex flex-col justify-between gap-2">
+            <div class="flex flex-col gap-1">
+              <header class="flex flex-col gap-0.5">
+                <h2 data-design-text-token="title-md" class="font-title text-title-md text-dark-on-surface truncate">庆余年 第二季</h2>
+                <p data-design-text-token="body-sm" class="text-body-sm text-dark-on-surface-variant">2024 · 中国大陆 · 古装 / 权谋</p>
+              </header>
+              <p data-design-text-token="body-md" class="text-body-sm text-dark-on-surface-variant line-clamp-2">
+                范闲率领使团回归京都，面对二皇子与长公主的连环设局，在朝堂与江湖间破局前行。
+              </p>
+            </div>
+            <footer class="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <span data-design-text-token="label-sm" class="px-2.5 py-1 rounded-sm bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm tabular-nums">
+                共 5 个可用播放源 · 最快 120ms
+              </span>
+              <button type="button" class="shrink-0 px-3.5 py-1.5 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-sm hover:opacity-90 active:scale-95 transition-transform duration-state-change ease-state-change">
+                <span data-design-text-token="label-sm">立即播放</span>
+              </button>
+            </footer>
+          </div>
+        </article>
+
+        <!-- Result 2 -->
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="p-3 rounded-lg bg-dark-surface-container border border-dark-outline-variant flex gap-3.5 items-stretch">
+          <div class="w-24 shrink-0 aspect-[2/3] rounded-md overflow-hidden bg-dark-surface-container-high border border-dark-outline-variant">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBk-kSLaXUiQ8wEYBraQxpLTY5tKGNgWGrW-vzdRrQJEBNjEY-nzdh3qZRjUloCwxZZwCKRB4H8YLqcTWHdFAAYUhrjUn9G3LvJLTpLlEVAiXI0WIzHSl1D0oVk1TF7TeQlEQ7CQaZ8IHdW5nOg_aNk-d6XwD6mJlgt6cg0VvIiM2B71T9ToOyqT_oRgMfYFpEUzHLINzUmcH2YMUgmNNvNVGvL3r9ycaTdjuLkBeN0JBPap5VSDiO9l3OHeQ" alt="庆余年 第一季" class="w-full h-full object-cover" data-stitch-original-src="0e13fb95665b1cb6===../../images/poster_longest_day.jpg">
+          </div>
+          <div class="flex-1 min-w-0 flex flex-col justify-between gap-2">
+            <div class="flex flex-col gap-1">
+              <header class="flex flex-col gap-0.5">
+                <h2 data-design-text-token="title-md" class="font-title text-title-md text-dark-on-surface truncate">庆余年 第一季</h2>
+                <p data-design-text-token="body-sm" class="text-body-sm text-dark-on-surface-variant">2019 · 中国大陆 · 古装 / 传奇</p>
+              </header>
+              <p data-design-text-token="body-md" class="text-body-sm text-dark-on-surface-variant line-clamp-2">
+                身世神秘的少年范闲自海边小城初出茅庐，历经家族、江湖与庙堂的层层考验。
+              </p>
+            </div>
+            <footer class="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <span data-design-text-token="label-sm" class="px-2.5 py-1 rounded-sm bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm tabular-nums">
+                共 6 个可用播放源 · 最快 88ms
+              </span>
+              <button type="button" class="shrink-0 px-3.5 py-1.5 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-sm hover:opacity-90 active:scale-95 transition-transform duration-state-change ease-state-change">
+                <span data-design-text-token="label-sm">立即播放</span>
+              </button>
+            </footer>
+          </div>
+        </article>
+
+        <!-- Result 3 -->
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="p-3 rounded-lg bg-dark-surface-container border border-dark-outline-variant flex gap-3.5 items-stretch">
+          <div class="w-24 shrink-0 aspect-[2/3] rounded-md overflow-hidden bg-dark-surface-container-high border border-dark-outline-variant">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBGbKFA5rROU_6oDQ4XxqIHqV3QAaP-Klm91UsfaAgzzDCCbhY8n4gNUI5jXQWD05egpDTd8z0PPUvcxPp5scsZG6O3ErLZSR7JGvWHYdqb6zzt4nQaQYQGu20_q2WDLO_qZ-L8sPgr1mw7pIL0TzFNk1s4zMTf9idOkrSWQXQqbh014dxg6UoitaZk232N2ygrQH4RwBC7YOZUdm759rp5GUP_DMopSwoCVADHU6p-h0MNjxguv9-9hBs" alt="庆余年 4K 臻享版" class="w-full h-full object-cover" data-stitch-original-src="742db9d1df8cb3df===../../images/poster_blossoms.jpg">
+          </div>
+          <div class="flex-1 min-w-0 flex flex-col justify-between gap-2">
+            <div class="flex flex-col gap-1">
+              <header class="flex flex-col gap-0.5">
+                <h2 data-design-text-token="title-md" class="font-title text-title-md text-dark-on-surface truncate">庆余年 4K 臻享修复版</h2>
+                <p data-design-text-token="body-sm" class="text-body-sm text-dark-on-surface-variant">2024 · 中国大陆 · 杜比视界</p>
+              </header>
+              <p data-design-text-token="body-md" class="text-body-sm text-dark-on-surface-variant line-clamp-2">
+                高码率 HEVC 封装片源，保留原盘音轨与完整剧集章节标记。
+              </p>
+            </div>
+            <footer class="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <span data-design-text-token="label-sm" class="px-2.5 py-1 rounded-sm bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm tabular-nums">
+                共 3 个可用播放源 · 最快 145ms
+              </span>
+              <button type="button" class="shrink-0 px-3.5 py-1.5 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-sm hover:opacity-90 active:scale-95 transition-transform duration-state-change ease-state-change">
+                <span data-design-text-token="label-sm">立即播放</span>
+              </button>
+            </footer>
+          </div>
+        </article>
+
+        <!-- Result 4 -->
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="p-3 rounded-lg bg-dark-surface-container border border-dark-outline-variant flex gap-3.5 items-stretch">
+          <div class="w-24 shrink-0 aspect-[2/3] rounded-md overflow-hidden bg-dark-surface-container-high border border-dark-outline-variant">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDUtFQUzs8Ubv5bhf9bnTRfGlw_AI1OUACFjCvyYsQRXS45Uf6NKIEaVoRGgtt-BF2rmNKDSep1eTEDVoTxvCNepHzEgiUPd0xN3pW4gN3Entam5OzpqPxjUWrkBKTMc2-MxIOK5oy2Ly5ymxkAfi2vM3keseNIPTuhlNIq6AIDhU47NbZyDniXdjJHYWBE1_BidKd7_AwPMq4yfkInODYeEsiFegxN6P3J8W_rT8nE_g-qTKXJtjJ3Vejtvg" alt="庆余年 幕后特辑" class="w-full h-full object-cover" data-stitch-original-src="e614539e18f9e8c5===../../images/poster_three_body.jpg">
+          </div>
+          <div class="flex-1 min-w-0 flex flex-col justify-between gap-2">
+            <div class="flex flex-col gap-1">
+              <header class="flex flex-col gap-0.5">
+                <h2 data-design-text-token="title-md" class="font-title text-title-md text-dark-on-surface truncate">庆余年 幕后制作特辑</h2>
+                <p data-design-text-token="body-sm" class="text-body-sm text-dark-on-surface-variant">2024 · 中国大陆 · 纪录片</p>
+              </header>
+              <p data-design-text-token="body-md" class="text-body-sm text-dark-on-surface-variant line-clamp-2">
+                深度揭秘服化道工艺、实景搭建以及主创团队的幕后创作历程。
+              </p>
+            </div>
+            <footer class="flex items-center justify-between gap-2 pt-1">
+              <span data-design-text-token="label-sm" class="px-2.5 py-1 rounded-sm bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm tabular-nums truncate">
+                共 2 个可用播放源 · 最快 190ms
+              </span>
+              <button type="button" class="shrink-0 px-3.5 py-1.5 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-sm hover:opacity-90 active:scale-95 transition-transform duration-state-change ease-state-change">
+                <span data-design-text-token="label-sm">立即播放</span>
+              </button>
+            </footer>
+          </div>
+        </article>
+
+      </section>
+    </main>
+
+    <!-- 底部悬浮导航栏 -->
+    <nav aria-label="主导航" class="fixed bottom-4 inset-x-4 max-w-sm mx-auto z-40 rounded-full bg-dark-surface-container/85 backdrop-blur-md border border-dark-outline-variant px-3 py-1.5 flex items-center justify-around">
+      <a href="../home/Home.html" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-dark-on-surface-variant hover:text-dark-on-surface font-label text-label-sm transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined text-title-md">home</span>
+        <span>首页</span>
+      </a>
+      <a href="Search.html" aria-current="page" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-sm">
+        <span class="material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;">search</span>
+        <span>搜索</span>
+      </a>
+      <a href="../source-hub/SourceHub.html" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-dark-on-surface-variant hover:text-dark-on-surface font-label text-label-sm transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined text-title-md">person</span>
+        <span>我的</span>
+      </a>
+    </nav>
+
+  </div>
+
+
+
+</body></html>

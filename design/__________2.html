@@ -1,0 +1,261 @@
+<!DOCTYPE html><html lang="zh-CN" class="dark" data-immersive-translate-page-theme="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LibrePlay — 影视详情与内嵌播放</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="79aa1085f464c99a===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'electric-violet': '#7C5CFF',
+        'aurora-cyan': '#00E5FF',
+        'status-online': '#22C55E',
+        'on-status-online': '#052E16',
+        'status-warning': '#F59E0B',
+        'dark-primary': '#7C5CFF',
+        'dark-on-primary': '#0B0035',
+        'dark-primary-container': '#31009A',
+        'dark-on-primary-container': '#E6DEFF',
+        'dark-secondary': '#00E5FF',
+        'dark-on-secondary': '#001F24',
+        'dark-secondary-container': '#004F58',
+        'dark-on-secondary-container': '#9CF0FF',
+        'dark-tertiary': '#FFB780',
+        'dark-on-tertiary': '#4E2600',
+        'dark-error': '#FF5449',
+        'dark-on-error': '#410002',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#0F1115',
+        'dark-on-background': '#F0F2F7',
+        'dark-surface': '#0F1115',
+        'dark-surface-dim': '#0B0D10',
+        'dark-surface-bright': '#2C313C',
+        'dark-surface-container-lowest': '#0A0C0F',
+        'dark-surface-container-low': '#15181E',
+        'dark-surface-container': '#1A1D24',
+        'dark-surface-container-high': '#22262F',
+        'dark-surface-container-highest': '#2C313C',
+        'dark-on-surface': '#F0F2F7',
+        'dark-surface-variant': '#22262F',
+        'dark-on-surface-variant': '#A8ADB8',
+        'dark-outline': '#6E7485',
+        'dark-outline-variant': '#2C313C',
+        'dark-inverse-surface': '#F0F2F7',
+        'dark-inverse-on-surface': '#1A1D24',
+        'dark-inverse-primary': '#5E39E0',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Alata"', 'sans-serif'],
+        'headline': ['"Alata"', 'sans-serif'],
+        'title': ['"Alata"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-lg-mobile': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Alata:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+<style data-id="immersive-translate-input-injected-css"></style></head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased">
+
+  <div class="max-w-md mx-auto min-h-screen relative flex flex-col bg-dark-surface pb-10">
+
+    <!-- 顶部 16:9 内嵌视频播放窗口 -->
+    <section aria-label="视频播放器" class="sticky top-0 z-30 w-full aspect-video bg-dark-surface-container-lowest overflow-hidden">
+      <img src="https://lh3.googleusercontent.com/aida/ALJJyrC2lar8rR6mEwMTv7MusVwjUhinaos-qq97lQc7GTA6ItguuL03BIKeqgFpDrrMP_QBR7FdVbKJ7w60gAEV1Vhl5aFpZ4h9nhNbjAgufsIYc6WikY6J-vemFYM_bluywmHfz8IrpMQUvP_ahbtrmrlJ7NTGpC8woC0ZoDVZ-nDi8_Y6jruEehYPJl4WkcX56HpIL96zeKGs0cydKEhGgBukELDf2osdq666iMpoYvsnTw-V3AVbFT8E6w2K" alt="正在播放：庆余年 第二季 第05集" class="w-full h-full object-cover" data-stitch-original-src="5675604a9901ebc1===../../images/still_player_joy.jpg">
+      <!-- 播放控件暗角遮罩 -->
+      <div class="absolute inset-0 bg-gradient-to-b from-dark-surface/70 via-transparent to-dark-surface/85 flex flex-col justify-between p-3">
+        <!-- 顶部控件：返回 & 全屏切换 -->
+        <div class="flex items-center justify-between">
+          <button type="button" aria-label="返回" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-dark-surface/65 backdrop-blur-md text-dark-on-surface hover:bg-dark-surface/85">
+            <span class="material-symbols-outlined text-title-md">arrow_back</span>
+          </button>
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-sm bg-dark-surface/70 backdrop-blur-md font-mono text-mono-sm text-dark-secondary">1080P</span>
+            <button type="button" aria-label="全屏切换" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-dark-surface/65 backdrop-blur-md text-dark-on-surface hover:bg-dark-surface/85">
+              <span class="material-symbols-outlined text-title-md">fullscreen</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 中央暂停按钮 -->
+        <div class="flex items-center justify-center">
+          <button type="button" aria-label="暂停播放" class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-dark-surface/70 backdrop-blur-md border border-dark-outline-variant text-dark-on-surface hover:scale-105 transition-transform duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-headline-lg-mobile" style="font-variation-settings: &#39;FILL&#39; 1;">pause</span>
+          </button>
+        </div>
+
+        <!-- 底部时间轴与进度条 -->
+        <div class="flex items-center gap-2.5">
+          <span class="font-mono text-mono-sm text-dark-on-surface tabular-nums">18:42</span>
+          <div class="flex-1 h-1.5 rounded-full bg-dark-surface-container-highest overflow-hidden relative">
+            <div class="w-2/5 h-full rounded-full bg-dark-primary"></div>
+          </div>
+          <span class="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums">45:10</span>
+        </div>
+      </div>
+    </section>
+
+    <main class="flex-1 flex flex-col gap-6 px-4 pt-4">
+
+      <!-- 影片信息区 -->
+      <section aria-label="影片信息" class="flex flex-col gap-3">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex flex-col gap-1 min-w-0">
+            <h1 class="font-headline text-headline-lg-mobile text-dark-on-surface">庆余年 第二季</h1>
+            <p class="text-body-sm text-dark-on-surface-variant tabular-nums text-balance">9.1 分 · 2024 · 中国大陆 · 古装权谋</p>
+          </div>
+
+          <!-- 右侧：收藏星标与跳过片头片尾小按钮 -->
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" aria-label="收藏影片" aria-pressed="true" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-dark-surface-container border border-dark-outline-variant text-status-warning hover:bg-dark-surface-container-high">
+              <span class="material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;">star</span>
+            </button>
+            <button type="button" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface hover:bg-dark-surface-container-high font-label text-label-sm">
+              <span class="material-symbols-outlined text-body-md text-dark-secondary" aria-hidden="true">fast_forward</span>
+              <span>跳过片头片尾</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 可展开的剧情简介 -->
+        
+      </section>
+
+      <!-- 播放源切换栏（核心特色） -->
+      <section aria-label="切换线路" class="flex flex-col gap-2.5">
+        <div class="flex items-center justify-between">
+          <h2 class="font-headline text-title-md text-dark-on-surface">切换线路</h2>
+          <span class="text-body-sm text-dark-on-surface-variant">已智能优选低延迟节点</span>
+        </div>
+
+        <div class="flex items-center gap-2.5 overflow-x-auto no-scrollbar py-0.5">
+          <!-- Selected Line -->
+          <button type="button" aria-pressed="true" class="shrink-0 px-3.5 py-2 rounded-md bg-dark-primary/20 border border-dark-primary text-dark-on-surface flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-status-online shrink-0" aria-hidden="true"></span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">非凡 m3u8 · 85ms</span>
+          </button>
+
+          <!-- Other Lines -->
+          <button type="button" aria-pressed="false" class="shrink-0 px-3.5 py-2 rounded-md bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface-variant hover:text-dark-on-surface flex items-center gap-2 transition-colors duration-state-change ease-state-change">
+            <span class="w-2 h-2 rounded-full bg-status-online shrink-0" aria-hidden="true"></span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">量子直链 · 140ms</span>
+          </button>
+
+          <button type="button" aria-pressed="false" class="shrink-0 px-3.5 py-2 rounded-md bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface-variant hover:text-dark-on-surface flex items-center gap-2 transition-colors duration-state-change ease-state-change">
+            <span class="w-2 h-2 rounded-full bg-status-warning shrink-0" aria-hidden="true"></span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">暴风源 · 210ms</span>
+          </button>
+
+          <button type="button" aria-pressed="false" class="shrink-0 px-3.5 py-2 rounded-md bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface-variant hover:text-dark-on-surface flex items-center gap-2 transition-colors duration-state-change ease-state-change">
+            <span class="w-2 h-2 rounded-full bg-status-online shrink-0" aria-hidden="true"></span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">极速云播 · 96ms</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 选集面板 -->
+      <section aria-label="选集列表" class="flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <h2 class="font-headline text-title-md text-dark-on-surface tabular-nums">选集（共 36 集）</h2>
+          <button type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface-variant hover:text-dark-on-surface font-label text-label-sm">
+            <span class="material-symbols-outlined text-body-sm" aria-hidden="true">swap_vert</span>
+            <span>正序</span>
+          </button>
+        </div>
+
+        <!-- 5 列整齐排列的圆角数字选集网格按钮 -->
+        <div class="grid grid-cols-5 gap-2.5">
+          <button type="button" class="h-11 rounded-md bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface font-mono text-mono-sm tabular-nums hover:bg-dark-surface-container-high">01</button>
+          <button type="button" class="h-11 rounded-md bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface font-mono text-mono-sm tabular-nums hover:bg-dark-surface-container-high">02</button>
+          <button type="button" class="h-11 rounded-md bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface font-mono text-mono-sm tabular-nums hover:bg-dark-surface-container-high">03</button>
+          <button type="button" class="h-11 rounded-md bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface font-mono text-mono-sm tabular-nums hover:bg-dark-surface-container-high">04</button>
+          <!-- 当前正在播放 05 -->
+          <button type="button" aria-current="true" class="h-11 rounded-md bg-dark-primary text-dark-on-primary font-mono text-mono-sm tabular-nums inline-flex items-center justify-center gap-1">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">graphic_eq</span>
+            <span>05</span>
+          </button>
+
+          <button type="button" class="h-11 rounded-md bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface font-mono text-mono-sm tabular-nums hover:bg-dark-surface-container-high">06</button>
+          <button type="button" class="h-11 rounded-md bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface font-mono text-mono-sm tabular-nums hover:bg-dark-surface-container-high">07</button>
+          <button type="button" class="h-11 rounded-md bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface font-mono text-mono-sm tabular-nums hover:bg-dark-surface-container-high">08</button>
+          <button type="button" class="h-11 rounded-md bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface font-mono text-mono-sm tabular-nums hover:bg-dark-surface-container-high">09</button>
+          <button type="button" class="h-11 rounded-md bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface font-mono text-mono-sm tabular-nums hover:bg-dark-surface-container-high">10</button>
+
+          <button type="button" class="h-11 rounded-md bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface font-mono text-mono-sm tabular-nums hover:bg-dark-surface-container-high">11</button>
+          <button type="button" class="h-11 rounded-md bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface font-mono text-mono-sm tabular-nums hover:bg-dark-surface-container-high">12</button>
+          <button type="button" class="h-11 rounded-md bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface font-mono text-mono-sm tabular-nums hover:bg-dark-surface-container-high">13</button>
+          <button type="button" class="h-11 rounded-md bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface font-mono text-mono-sm tabular-nums hover:bg-dark-surface-container-high">14</button>
+          <button type="button" class="h-11 rounded-md bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface font-mono text-mono-sm tabular-nums hover:bg-dark-surface-container-high">15</button>
+        </div>
+      </section>
+
+    </main>
+
+  </div>
+
+
+
+</body></html>
