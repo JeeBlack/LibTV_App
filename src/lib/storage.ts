@@ -8,13 +8,16 @@ import {
 } from '../data/mockSource';
 
 const KEYS = {
-  sources: 'libreplay_sources_v2',
+  sources: 'libreplay_sources_v3',
+  legacySources: 'libreplay_sources_v2',
   history: 'libreplay_history_v2',
   favorites: 'libreplay_favorites_v2',
   searchHistory: 'libreplay_search_history_v2',
   settings: 'libreplay_settings_v2',
   activeSource: 'libreplay_active_source_v2',
 };
+
+const LEGACY_REMOVED_IDS = new Set(['ffzy', 'lzzy']);
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -36,8 +39,24 @@ function writeJson<T>(key: string, value: T): void {
 
 export const storage = {
   loadSources: (): VideoSource[] => {
-    const data = readJson<VideoSource[]>(KEYS.sources, INITIAL_SOURCES);
-    return Array.isArray(data) && data.length > 0 ? data : INITIAL_SOURCES;
+    const v3 = readJson<VideoSource[] | null>(KEYS.sources, null);
+    if (Array.isArray(v3) && v3.length > 0) return v3;
+
+    // 从 v2 平滑迁移：保留用户手动新增的自定义源，替换为新版实测默认源
+    const legacy = readJson<VideoSource[] | null>(KEYS.legacySources, null);
+    if (Array.isArray(legacy) && legacy.length > 0) {
+      const defaultUrls = new Set(INITIAL_SOURCES.map((s) => s.apiUrl.toLowerCase()));
+      const userCustom = legacy.filter(
+        (s) =>
+          !s.isMock &&
+          !LEGACY_REMOVED_IDS.has(s.id) &&
+          !defaultUrls.has(s.apiUrl.toLowerCase())
+      );
+      const merged = [...INITIAL_SOURCES, ...userCustom];
+      writeJson(KEYS.sources, merged);
+      return merged;
+    }
+    return INITIAL_SOURCES;
   },
   saveSources: (sources: VideoSource[]) => writeJson(KEYS.sources, sources),
 

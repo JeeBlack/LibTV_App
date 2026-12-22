@@ -8,19 +8,67 @@ import {
 } from '../data/mockSource';
 import { normalizeApiUrl, parsePlayRoutes, stripHtml } from './cmsParser';
 
-const DEFAULT_TIMEOUT_MS = 8000;
+const DEFAULT_TIMEOUT_MS = 10000;
+const CMS_PROXY_ENDPOINT = '/api/cms-proxy';
 
-async function fetchJsonWithTimeout(url: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<unknown> {
+// 自动屏蔽成人/敏感分类，保障日常浏览安全纯净
+const BLOCKED_CATEGORY_KEYWORDS = [
+  '伦理',
+  '福利',
+  '三级',
+  '情色',
+  '色情',
+  '成人',
+  '里番',
+  '午夜',
+  '写真',
+  '热舞',
+  '无码',
+  '有码',
+  '激情',
+  'AV',
+];
+
+function isBlockedCategoryName(name?: string): boolean {
+  if (!name) return false;
+  const upper = name.toUpperCase();
+  return BLOCKED_CATEGORY_KEYWORDS.some((kw) => upper.includes(kw));
+}
+
+// 缓存各源的真实分类列表，避免每次翻页重复请求 ?ac=list
+const categoryCache = new Map<string, CmsCategory[]>();
+
+async function fetchJsonRaw(url: string, timeoutMs: number): Promise<unknown> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, { signal: controller.signal });
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
+      const err = new Error(`HTTP ${res.status}`) as Error & { status?: number };
+      err.status = res.status;
+      throw err;
     }
     return await res.json();
   } finally {
     window.clearTimeout(timer);
+  }
+}
+
+/**
+ * 通过本地同源转发代理请求外部苹果 CMS V10 接口以解决浏览器 CORS 限制；
+ * 若处于无代理的纯静态部署环境（代理端点返回 404），自动降级尝试浏览器直连。
+ */
+async function fetchJsonWithTimeout(targetUrl: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<unknown> {
+  const proxiedUrl = `${CMS_PROXY_ENDPOINT}?url=${encodeURIComponent(targetUrl)}`;
+  try {
+    return await fetchJsonRaw(proxiedUrl, timeoutMs);
+  } catch (proxyErr) {
+    const status = (proxyErr as { status?: number } | null)?.status;
+    // 仅在同源代理端点不存在（纯静态托管）时回退直连
+    if (status === 404) {
+      return await fetchJsonRaw(targetUrl, timeoutMs);
+    }
+    throw proxyErr;
   }
 }
 
@@ -44,6 +92,37 @@ interface RawCmsVod {
 interface RawCmsResponse {
   list?: RawCmsVod[];
   class?: Array<{ type_id?: string | number; type_name?: string }>;
+}
+
+function normalizeCategories(rawClasses?: Array<{ type_id?: string | number; type_name?: string }>): CmsCategory[] {
+  if (!Array.isArray(rawClasses) || rawClasses.length === 0) return [];
+  const filtered = rawClasses
+    .map((c) => ({
+      type_id: String(c.type_id ?? '').trim(),
+      type_name: String(c.type_name ?? '').trim(),
+    }))
+    .filter((c) => c.type_id && c.type_name && !isBlockedCategoryName(c.type_name))
+    .slice(0, 14);
+
+  if (filtered.length === 0) return [];
+  return [{ type_id: '', type_name: '最新' }, ...filtered];
+}
+
+async function fetchSourceCategories(base: string): Promise<CmsCategory[]> {
+  const cached = categoryCache.get(base);
+  if (cached && cached.length > 1) return cached;
+
+  try {
+    const data = (await fetchJsonWithTimeout(`${base}?ac=list&pg=1`, 7000)) as RawCmsResponse;
+    const cats = normalizeCategories(data.class);
+    if (cats.length > 1) {
+      categoryCache.set(base, cats);
+      return cats;
+    }
+  } catch {
+    // 分类拉取失败时静默降级为默认分类
+  }
+  return [];
 }
 
 function mapRawVod(source: VideoSource, raw: RawCmsVod, latencyMs?: number): VodSummary {
@@ -90,32 +169,38 @@ export async function fetchVodList(
 
   try {
     const start = performance.now();
-    const data = (await fetchJsonWithTimeout(`${base}?${params.toString()}`)) as RawCmsResponse;
+    // 大多数苹果 CMS V10 接口仅在 ac=list 返回分类，首次加载时并发拉取分类并缓存
+    const needCategories = !categoryCache.has(base);
+    const [data, fetchedCats] = await Promise.all([
+      fetchJsonWithTimeout(`${base}?${params.toString()}`) as Promise<RawCmsResponse>,
+      needCategories ? fetchSourceCategories(base) : Promise.resolve(categoryCache.get(base) || []),
+    ]);
     const latency = Math.round(performance.now() - start);
-    const list = Array.isArray(data.list) ? data.list : [];
-    const categories: CmsCategory[] = [
-      { type_id: '', type_name: '最新' },
-      ...(Array.isArray(data.class)
-        ? data.class
-            .slice(0, 12)
-            .map((c) => ({
-              type_id: String(c.type_id ?? ''),
-              type_name: String(c.type_name ?? '').trim(),
-            }))
-            .filter((c) => c.type_id && c.type_name)
-        : []),
-    ];
+    const list = (Array.isArray(data.list) ? data.list : []).filter(
+      (raw) => !isBlockedCategoryName(raw.type_name)
+    );
+
+    const inlineCats = normalizeCategories(data.class);
+    if (inlineCats.length > 1) {
+      categoryCache.set(base, inlineCats);
+    }
+    const finalCats =
+      inlineCats.length > 1
+        ? inlineCats
+        : fetchedCats.length > 1
+        ? fetchedCats
+        : [{ type_id: '', type_name: '最新' }];
 
     return {
       items: list.map((raw) => mapRawVod(source, raw, latency)),
-      categories: categories.length > 1 ? categories : MOCK_CATEGORIES,
+      categories: finalCats,
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : '网络请求失败';
     return {
       items: [],
-      categories: MOCK_CATEGORIES,
-      notice: `外部源「${source.name}」在浏览器预览中无法直连（可能是 CORS 跨域限制或超时：${message}）。在原生 Android 客户端中无 CORS 限制，或可切回内置 Demo Mock Source 体验。`,
+      categories: categoryCache.get(base) || [{ type_id: '', type_name: '最新' }],
+      notice: `外部源「${source.name}」请求失败（${message}）。可尝试切换其他已启用源，或切回内置 Demo Mock Source 体验。`,
     };
   }
 }
@@ -155,9 +240,9 @@ export async function searchAllEnabledSources(
           DEFAULT_TIMEOUT_MS
         )) as RawCmsResponse;
         const latency = Math.round(performance.now() - start);
-        const hits = (Array.isArray(data.list) ? data.list : []).map((raw) =>
-          mapRawVod(source, raw, latency)
-        );
+        const hits = (Array.isArray(data.list) ? data.list : [])
+          .filter((raw) => !isBlockedCategoryName(raw.type_name))
+          .map((raw) => mapRawVod(source, raw, latency));
         accumulated.push(...hits);
         completed += 1;
         onBatch?.([...accumulated], completed, failed);
@@ -193,7 +278,7 @@ export async function fetchVodDetail(
     if (!first) return null;
     return mapRawVod(source, first, latency);
   } catch {
-    return getMockVodDetail(vodId);
+    return null;
   }
 }
 
@@ -207,11 +292,11 @@ export async function pingSource(source: VideoSource): Promise<{ latencyMs: numb
   const start = performance.now();
   try {
     const base = normalizeApiUrl(source.apiUrl);
-    await fetchJsonWithTimeout(`${base}?ac=list&pg=1`, 5000);
+    await fetchJsonWithTimeout(`${base}?ac=list&pg=1`, 7000);
     const ms = Math.round(performance.now() - start);
     return {
       latencyMs: ms,
-      status: ms > 220 ? 'slow' : 'online',
+      status: ms > 1800 ? 'slow' : 'online',
     };
   } catch {
     return { latencyMs: null, status: 'timeout' };

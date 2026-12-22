@@ -1,5 +1,6 @@
 package com.libreplay.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -9,22 +10,28 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import com.libreplay.app.data.mock.DemoMockSource
+import com.libreplay.app.data.model.FavoriteEntry
+import com.libreplay.app.data.model.PlayerSettings
 import com.libreplay.app.data.model.VideoSource
+import com.libreplay.app.data.model.WatchHistoryEntry
+import com.libreplay.app.data.model.formatTimeMs
+import com.libreplay.app.ui.components.PosterImage
+import com.libreplay.app.ui.components.rememberAdaptiveLayoutSpec
 import com.libreplay.app.ui.theme.*
 import com.libreplay.app.ui.viewmodel.MainViewModel
 
@@ -33,230 +40,268 @@ fun SourceHubScreen(
     viewModel: MainViewModel,
     onOpenDetail: (sourceId: String, vodId: String) -> Unit
 ) {
+    val spec = rememberAdaptiveLayoutSpec()
     val sources by viewModel.sources.collectAsState()
     val history by viewModel.history.collectAsState()
     val favorites by viewModel.favorites.collectAsState()
+    val settings by viewModel.settings.collectAsState()
+    val isPingingAll by viewModel.isPingingAll.collectAsState()
 
     var showAddDialog by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
+    var showSettingsDialog by remember { mutableStateOf(false) }
+
     var newName by remember { mutableStateOf("") }
     var newUrl by remember { mutableStateOf("") }
+    var addError by remember { mutableStateOf<String?>(null) }
+
     var importJson by remember { mutableStateOf("") }
     var importError by remember { mutableStateOf<String?>(null) }
 
-    LazyColumn(
+    val hPad = spec.horizontalPadding
+    val historyCardWidth = if (spec.isWideWindow) 248.dp else 204.dp
+
+    fun dismissAddDialog() {
+        showAddDialog = false
+        newName = ""
+        newUrl = ""
+        addError = null
+    }
+
+    fun dismissImportDialog() {
+        showImportDialog = false
+        importJson = ""
+        importError = null
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(BackgroundDark)
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 100.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        contentAlignment = Alignment.TopCenter
     ) {
-        // 顶部标题
-        item {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(ElectricViolet.copy(alpha = 0.25f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("L", color = ElectricViolet, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                }
-                Column {
-                    Text("我的 · Source Hub", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("本地配置 · 无需登录", color = TextMuted, fontSize = 12.sp)
-                }
-            }
-        }
-
-        // 继续观看
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(
+            modifier = Modifier
+                .widthIn(max = 1280.dp)
+                .fillMaxSize(),
+            contentPadding = PaddingValues(start = hPad, end = hPad, top = 14.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp)
+        ) {
+            // 顶部栏
+            item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("继续观看", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    if (history.isNotEmpty()) {
-                        Text(
-                            text = "清空记录",
-                            color = TextMuted,
-                            fontSize = 12.sp,
-                            modifier = Modifier.clickable { viewModel.clearHistory() }
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(PrimaryContainerDark),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "L",
+                                color = OnPrimaryContainerDark,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 17.sp
+                            )
+                        }
+                        Column {
+                            Text("我的 · Source Hub", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text("本地配置 · 无需登录", color = TextMuted, fontSize = 12.sp)
+                        }
                     }
-                }
-                if (history.isEmpty()) {
-                    Text("暂无观看记录", color = TextMuted, fontSize = 12.sp)
-                } else {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(history, key = { "${it.sourceId}_${it.vodId}" }) { item ->
-                            Column(
-                                modifier = Modifier
-                                    .width(180.dp)
-                                    .clickable { onOpenDetail(item.sourceId, item.vodId) },
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                AsyncImage(
-                                    model = item.vodPic,
-                                    contentDescription = item.vodName,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .aspectRatio(16f / 9f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(CardSurfaceDark)
-                                )
-                                Text(
-                                    text = "《${item.vodName}》· ${item.episodeTitle}",
-                                    color = TextPrimary,
-                                    fontSize = 12.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = CardSurfaceDark,
+                        border = BorderStroke(1.dp, BorderDark),
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .clickable { showSettingsDialog = true }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Rounded.Settings,
+                                contentDescription = "播放器设置",
+                                tint = TextPrimary,
+                                modifier = Modifier.size(19.dp)
+                            )
                         }
                     }
                 }
             }
-        }
 
-        // 我的收藏
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("我的收藏（${favorites.size}）", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                if (favorites.isEmpty()) {
-                    Text("暂无收藏影片", color = TextMuted, fontSize = 12.sp)
-                } else {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(favorites, key = { "${it.sourceId}_${it.vodId}" }) { fav ->
-                            Column(
-                                modifier = Modifier
-                                    .width(96.dp)
-                                    .clickable { onOpenDetail(fav.sourceId, fav.vodId) },
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                AsyncImage(
-                                    model = fav.vodPic,
-                                    contentDescription = fav.vodName,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .aspectRatio(2f / 3f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(CardSurfaceDark)
-                                )
-                                Text(
-                                    text = fav.vodName,
-                                    color = TextPrimary,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+            // 继续观看
+            item {
+                WatchHistorySection(
+                    history = history,
+                    cardWidth = historyCardWidth,
+                    onClear = { viewModel.clearHistory() },
+                    onOpenDetail = onOpenDetail
+                )
+            }
+
+            if (spec.useHubTwoPane) {
+                // 平板宽屏双栏（OPPO Pad 4 Pro 横竖屏均生效）：左 我的收藏（3 列海报墙）| 右 视频源管理
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1.0f),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            FavoritesGridSection(
+                                favorites = favorites,
+                                columns = 3,
+                                onOpenDetail = onOpenDetail,
+                                onRemoveFavorite = { s, v -> viewModel.removeFavorite(s, v) }
+                            )
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1.25f),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            SourceManagementHeader(
+                                sources = sources,
+                                settings = settings,
+                                isPingingAll = isPingingAll,
+                                onOpenAdd = { showAddDialog = true },
+                                onOpenImport = { showImportDialog = true },
+                                onPingAll = { viewModel.pingAllSources() },
+                                onToggleAdFilter = { enabled ->
+                                    viewModel.updateSettings { it.copy(adFilterEnabled = enabled) }
+                                    viewModel.showToast(if (enabled) "已开启 M3U8 广告过滤" else "已关闭 M3U8 广告过滤")
+                                }
+                            )
+
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                sources.forEach { source ->
+                                    SourceRow(
+                                        source = source,
+                                        onToggle = { viewModel.toggleSourceEnabled(source.id, it) },
+                                        onPing = { viewModel.pingSource(source.id) },
+                                        onDelete = { viewModel.deleteSource(source.id) }
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
-        }
-
-        // 视频源管理中心操作按钮
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("视频源管理", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        text = "${sources.count { it.enabled }}/${sources.size} 已启用",
-                        color = TextMuted,
-                        fontSize = 12.sp
+            } else {
+                // 手机 / 中屏单栏布局（保持原样）
+                item {
+                    FavoritesRowSection(
+                        favorites = favorites,
+                        onOpenDetail = onOpenDetail,
+                        onRemoveFavorite = { s, v -> viewModel.removeFavorite(s, v) }
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = { showAddDialog = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = CardSurfaceHigh),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("新增源", fontSize = 12.sp, color = TextPrimary)
-                    }
-                    Button(
-                        onClick = { showImportDialog = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = ElectricViolet),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("导入 JSON 源", fontSize = 12.sp, color = Color(0xFF0B0035), fontWeight = FontWeight.Bold)
-                    }
+
+                item {
+                    SourceManagementHeader(
+                        sources = sources,
+                        settings = settings,
+                        isPingingAll = isPingingAll,
+                        onOpenAdd = { showAddDialog = true },
+                        onOpenImport = { showImportDialog = true },
+                        onPingAll = { viewModel.pingAllSources() },
+                        onToggleAdFilter = { enabled ->
+                            viewModel.updateSettings { it.copy(adFilterEnabled = enabled) }
+                            viewModel.showToast(if (enabled) "已开启 M3U8 广告过滤" else "已关闭 M3U8 广告过滤")
+                        }
+                    )
+                }
+
+                items(sources, key = { it.id }) { source ->
+                    SourceRow(
+                        source = source,
+                        onToggle = { viewModel.toggleSourceEnabled(source.id, it) },
+                        onPing = { viewModel.pingSource(source.id) },
+                        onDelete = { viewModel.deleteSource(source.id) }
+                    )
                 }
             }
-        }
-
-        // 数据源列表
-        items(sources, key = { it.id }) { source ->
-            SourceRow(
-                source = source,
-                onToggle = { viewModel.toggleSourceEnabled(source.id, it) },
-                onPing = { viewModel.pingSource(source.id) },
-                onDelete = { viewModel.deleteSource(source.id) }
-            )
         }
     }
 
-    // 手动新增源弹窗
+    // 弹窗 1：手动新增源
     if (showAddDialog) {
         AlertDialog(
-            onDismissRequest = { showAddDialog = false },
+            onDismissRequest = { dismissAddDialog() },
             containerColor = CardSurfaceDark,
-            title = { Text("新增 CMS 数据源", color = TextPrimary) },
+            title = { Text("新增 CMS 数据源", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = newName,
-                        onValueChange = { newName = it },
+                        onValueChange = { newName = it; addError = null },
                         label = { Text("站点名称") },
-                        singleLine = true
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = newUrl,
-                        onValueChange = { newUrl = it },
+                        onValueChange = { newUrl = it; addError = null },
                         label = { Text("API URL (api.php/provide/vod/)") },
-                        singleLine = true
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
                     )
+                    if (addError != null) {
+                        Text(addError!!, color = StatusError, fontSize = 12.sp)
+                    }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.addSource(newName, newUrl)
-                    newName = ""
-                    newUrl = ""
-                    showAddDialog = false
-                }) { Text("保存", color = ElectricViolet) }
+                        .onSuccess { dismissAddDialog() }
+                        .onFailure { addError = it.message }
+                }) { Text("保存", color = ElectricViolet, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { showAddDialog = false }) { Text("取消", color = TextMuted) }
+                TextButton(onClick = { dismissAddDialog() }) { Text("取消", color = TextMuted) }
             }
         )
     }
 
-    // 批量 JSON 导入弹窗
+    // 弹窗 2：批量 JSON 导入
     if (showImportDialog) {
         AlertDialog(
-            onDismissRequest = { showImportDialog = false },
+            onDismissRequest = { dismissImportDialog() },
             containerColor = CardSurfaceDark,
-            title = { Text("批量导入 JSON 订阅源", color = TextPrimary) },
+            title = { Text("批量导入 JSON 订阅源", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("支持 [{name, api/url}] 或 sites", color = TextMuted, fontSize = 11.sp)
+                        Text(
+                            text = "填入示例",
+                            color = AuroraCyan,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable {
+                                importJson = DemoMockSource.SAMPLE_IMPORT_JSON
+                                importError = null
+                            }
+                        )
+                    }
                     OutlinedTextField(
                         value = importJson,
                         onValueChange = { importJson = it; importError = null },
@@ -278,18 +323,560 @@ fun SourceHubScreen(
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.importSourcesJson(importJson)
-                        .onSuccess {
-                            importJson = ""
-                            importError = null
-                            showImportDialog = false
-                        }
+                        .onSuccess { dismissImportDialog() }
                         .onFailure { importError = it.message }
-                }) { Text("解析导入", color = ElectricViolet) }
+                }) { Text("解析导入", color = ElectricViolet, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { showImportDialog = false }) { Text("取消", color = TextMuted) }
+                TextButton(onClick = { dismissImportDialog() }) { Text("取消", color = TextMuted) }
             }
         )
+    }
+
+    // 弹窗 3：播放器设置
+    if (showSettingsDialog) {
+        AlertDialog(
+            onDismissRequest = { showSettingsDialog = false },
+            containerColor = CardSurfaceDark,
+            title = { Text("播放器设置", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("自动连播下一集", color = TextPrimary, fontSize = 14.sp)
+                            Text("剧集播放结束自动切至下一集", color = TextMuted, fontSize = 11.sp)
+                        }
+                        Switch(
+                            checked = settings.autoPlayNext,
+                            onCheckedChange = { v -> viewModel.updateSettings { it.copy(autoPlayNext = v) } },
+                            colors = SwitchDefaults.colors(
+                                checkedTrackColor = ElectricViolet,
+                                checkedThumbColor = OnPrimaryDark
+                            )
+                        )
+                    }
+
+                    HorizontalDivider(color = BorderDark)
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("默认跳过片头时长", color = TextPrimary, fontSize = 14.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(60, 90, 120).forEach { sec ->
+                                val active = settings.skipIntroSec == sec
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (active) ElectricViolet else CardSurfaceHigh,
+                                    border = if (active) null else BorderStroke(1.dp, BorderDark),
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable { viewModel.updateSettings { it.copy(skipIntroSec = sec) } }
+                                ) {
+                                    Text(
+                                        text = "${sec}秒",
+                                        color = if (active) OnPrimaryDark else TextPrimary,
+                                        fontSize = 12.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = BorderDark)
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("默认播放倍速", color = TextPrimary, fontSize = 14.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(1.0f, 1.25f, 1.5f, 2.0f).forEach { sp ->
+                                val active = settings.defaultSpeed == sp
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (active) ElectricViolet else CardSurfaceHigh,
+                                    border = if (active) null else BorderStroke(1.dp, BorderDark),
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable { viewModel.updateSettings { it.copy(defaultSpeed = sp) } }
+                                ) {
+                                    Text(
+                                        text = "${if (sp % 1f == 0f) "%.1f".format(sp) else sp}x",
+                                        color = if (active) OnPrimaryDark else TextPrimary,
+                                        fontSize = 12.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSettingsDialog = false }) {
+                    Text("完成", color = ElectricViolet, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun WatchHistorySection(
+    history: List<WatchHistoryEntry>,
+    cardWidth: Dp,
+    onClear: () -> Unit,
+    onOpenDetail: (String, String) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("继续观看", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            if (history.isNotEmpty()) {
+                Text(
+                    text = "清空记录",
+                    color = TextMuted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.clickable(onClick = onClear)
+                )
+            }
+        }
+        if (history.isEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = CardSurfaceDark,
+                border = BorderStroke(1.dp, BorderDark),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "暂无观看记录，播放任意影片后将自动记录断点进度。",
+                    color = TextMuted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(16.dp)
+                )
+            }
+        } else {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(history, key = { "${it.sourceId}_${it.vodId}" }) { item ->
+                    val ratio = if (item.durationMs > 0L) {
+                        (item.positionMs.toFloat() / item.durationMs.toFloat()).coerceIn(0.04f, 1f)
+                    } else if (item.positionMs > 0L) {
+                        0.15f
+                    } else 0.04f
+
+                    Column(
+                        modifier = Modifier
+                            .width(cardWidth)
+                            .clickable { onOpenDetail(item.sourceId, item.vodId) },
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = CardSurfaceDark,
+                            border = BorderStroke(1.dp, BorderDark),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(16f / 9f)
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                PosterImage(
+                                    url = item.vodPic,
+                                    title = item.vodName,
+                                    alignment = Alignment.TopCenter,
+                                    showFallbackTitle = false,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(Color.Transparent, BackgroundDark.copy(alpha = 0.78f))
+                                            )
+                                        )
+                                )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = BackgroundDark.copy(alpha = 0.78f),
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(8.dp)
+                                        .size(28.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            Icons.Rounded.PlayArrow,
+                                            contentDescription = null,
+                                            tint = TextPrimary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(3.dp)
+                                        .align(Alignment.BottomCenter)
+                                        .background(SurfaceHighestDark)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(ratio)
+                                            .fillMaxHeight()
+                                            .background(ElectricViolet)
+                                    )
+                                }
+                            }
+                        }
+
+                        val timeSuffix = if (item.positionMs > 0L) " ${formatTimeMs(item.positionMs)}" else ""
+                        Text(
+                            text = "《${item.vodName}》· ${item.episodeTitle}$timeSuffix",
+                            color = TextPrimary,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FavoritesRowSection(
+    favorites: List<FavoriteEntry>,
+    onOpenDetail: (String, String) -> Unit,
+    onRemoveFavorite: (String, String) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("我的收藏", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = "${favorites.size} 部",
+                color = TextMuted,
+                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace
+            )
+        }
+        if (favorites.isEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = CardSurfaceDark,
+                border = BorderStroke(1.dp, BorderDark),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "暂无收藏影片，在详情页点击星标即可加入收藏。",
+                    color = TextMuted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(16.dp)
+                )
+            }
+        } else {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(favorites, key = { "${it.sourceId}_${it.vodId}" }) { fav ->
+                    FavoriteCard(
+                        fav = fav,
+                        onOpen = { onOpenDetail(fav.sourceId, fav.vodId) },
+                        onRemove = { onRemoveFavorite(fav.sourceId, fav.vodId) },
+                        modifier = Modifier.width(102.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FavoritesGridSection(
+    favorites: List<FavoriteEntry>,
+    columns: Int,
+    onOpenDetail: (String, String) -> Unit,
+    onRemoveFavorite: (String, String) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("我的收藏", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            text = "${favorites.size} 部",
+            color = TextMuted,
+            fontSize = 12.sp,
+            fontFamily = FontFamily.Monospace
+        )
+    }
+    if (favorites.isEmpty()) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = CardSurfaceDark,
+            border = BorderStroke(1.dp, BorderDark),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = "暂无收藏影片，在详情页点击星标即可加入收藏。",
+                color = TextMuted,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(20.dp)
+            )
+        }
+    } else {
+        val rows = favorites.chunked(columns)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            rows.forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    for (c in 0 until columns) {
+                        val fav = rowItems.getOrNull(c)
+                        if (fav != null) {
+                            FavoriteCard(
+                                fav = fav,
+                                onOpen = { onOpenDetail(fav.sourceId, fav.vodId) },
+                                onRemove = { onRemoveFavorite(fav.sourceId, fav.vodId) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FavoriteCard(
+    fav: FavoriteEntry,
+    onOpen: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = CardSurfaceDark,
+            border = BorderStroke(1.dp, BorderDark),
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onOpen)
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                PosterImage(
+                    url = fav.vodPic,
+                    title = fav.vodName,
+                    modifier = Modifier.fillMaxSize()
+                )
+                if (fav.vodRemarks.isNotBlank()) {
+                    Text(
+                        text = fav.vodRemarks,
+                        color = TextPrimary,
+                        fontSize = 9.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(4.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(BackgroundDark.copy(alpha = 0.8f))
+                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = fav.vodName,
+                color = TextPrimary,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(onClick = onOpen)
+            )
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = "取消收藏 ${fav.vodName}",
+                tint = TextMuted,
+                modifier = Modifier
+                    .size(16.dp)
+                    .clickable(onClick = onRemove)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SourceManagementHeader(
+    sources: List<VideoSource>,
+    settings: PlayerSettings,
+    isPingingAll: Boolean,
+    onOpenAdd: () -> Unit,
+    onOpenImport: () -> Unit,
+    onPingAll: () -> Unit,
+    onToggleAdFilter: (Boolean) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("视频源管理", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = "${sources.count { it.enabled }}/${sources.size} 已启用",
+                color = TextMuted,
+                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = CardSurfaceHigh,
+                border = BorderStroke(1.dp, BorderDark),
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(CircleShape)
+                    .clickable(onClick = onOpenAdd)
+            ) {
+                Row(
+                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.Add,
+                        contentDescription = null,
+                        tint = TextPrimary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(3.dp))
+                    Text("新增源", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                }
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = ElectricViolet,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(CircleShape)
+                    .clickable(onClick = onOpenImport)
+            ) {
+                Box(
+                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("导入 JSON", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = OnPrimaryDark)
+                }
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = CardSurfaceHigh,
+                border = BorderStroke(1.dp, BorderDark),
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(CircleShape)
+                    .clickable(enabled = !isPingingAll, onClick = onPingAll)
+            ) {
+                Row(
+                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.Speed,
+                        contentDescription = null,
+                        tint = AuroraCyan,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(3.dp))
+                    Text(
+                        text = if (isPingingAll) "测速中" else "全部测速",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary
+                    )
+                }
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = CardSurfaceDark,
+            border = BorderStroke(1.dp, BorderDark),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        Icons.Rounded.Shield,
+                        contentDescription = null,
+                        tint = AuroraCyan,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "智能过滤 M3U8 插播广告（${if (settings.adFilterEnabled) "已开启" else "已关闭"}）",
+                        color = TextPrimary,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Switch(
+                    checked = settings.adFilterEnabled,
+                    onCheckedChange = onToggleAdFilter,
+                    colors = SwitchDefaults.colors(
+                        checkedTrackColor = ElectricViolet,
+                        checkedThumbColor = OnPrimaryDark
+                    )
+                )
+            }
+        }
     }
 }
 
@@ -300,50 +887,85 @@ private fun SourceRow(
     onPing: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val (badgeText, badgeBg, badgeFg) = when {
+        source.status == "testing" -> Triple("测速中...", SurfaceHighestDark, TextMuted)
+        source.status == "timeout" -> Triple("超时失效", ErrorContainerDark, OnErrorContainerDark)
+        source.status == "slow" -> Triple("${source.latencyMs ?: 1500}ms 较慢", StatusWarning.copy(alpha = 0.16f), StatusWarning)
+        source.latencyMs != null -> Triple("${source.latencyMs}ms 正常", StatusOnline.copy(alpha = 0.16f), StatusOnline)
+        else -> Triple("点击测速", SurfaceHighestDark, TextMuted)
+    }
+
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = CardSurfaceDark,
+        border = BorderStroke(1.dp, BorderDark),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(source.name, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(source.apiUrl, color = TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.clickable(onClick = onPing)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = source.name,
+                    color = if (source.enabled) TextPrimary else TextMuted,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = source.apiUrl,
+                    color = TextMuted,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = badgeBg,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(onClick = onPing)
                 ) {
-                    Icon(Icons.Rounded.Speed, contentDescription = "测速", tint = StatusOnline, modifier = Modifier.size(14.dp))
                     Text(
-                        text = when {
-                            source.status == "testing" -> "测速中..."
-                            source.status == "timeout" -> "超时失效"
-                            source.latencyMs != null -> "${source.latencyMs}ms"
-                            else -> "点击测速"
-                        },
-                        color = when (source.status) {
-                            "timeout" -> StatusError
-                            "online" -> StatusOnline
-                            else -> TextMuted
-                        },
-                        fontSize = 11.sp
+                        text = badgeText,
+                        color = badgeFg,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                     )
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Switch(
                     checked = source.enabled,
                     onCheckedChange = onToggle,
-                    colors = SwitchDefaults.colors(checkedTrackColor = ElectricViolet)
+                    colors = SwitchDefaults.colors(
+                        checkedTrackColor = ElectricViolet,
+                        checkedThumbColor = OnPrimaryDark
+                    )
                 )
                 IconButton(onClick = onDelete) {
-                    Icon(Icons.Rounded.Delete, contentDescription = "删除", tint = TextMuted, modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Rounded.Delete,
+                        contentDescription = "删除",
+                        tint = TextMuted,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }
