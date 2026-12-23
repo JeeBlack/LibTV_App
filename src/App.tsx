@@ -263,7 +263,7 @@ export default function App() {
     if (mock) {
       setActiveSourceId(mock.id);
       setActiveTypeId('');
-      showToast('已切回内置 Demo Mock Source');
+      showToast('已切回内置演示源');
     }
   }, [showToast, sources]);
 

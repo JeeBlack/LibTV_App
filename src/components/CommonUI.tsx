@@ -1,12 +1,16 @@
 import React, { useState } from 'react';
 import { AppTab } from '../types';
+import appIcon from '../assets/app-icon.png';
 
-export const BrandLogo: React.FC<{ className?: string }> = ({ className = 'w-7 h-7' }) => (
-  <svg className={`${className} shrink-0`} viewBox="0 0 32 32" fill="none" aria-hidden="true">
-    <rect width="32" height="32" rx="9" fill="#161922" />
-    <path d="M11 9.5L23 16L11 22.5V9.5Z" fill="#7C5CFF" />
-    <path d="M11 9.5L17 16L11 22.5V9.5Z" fill="#00E5FF" fillOpacity="0.85" />
-  </svg>
+export const BrandLogo: React.FC<{ className?: string; roundedClass?: string }> = ({
+  className = 'w-7 h-7',
+  roundedClass = 'rounded-[28%]',
+}) => (
+  <img
+    src={appIcon}
+    alt="天天影视"
+    className={`${className} ${roundedClass} shrink-0 object-cover border border-white/15 shadow-sm shadow-dark-primary/25`}
+  />
 );
 
 interface SafeImageProps {

@@ -96,10 +96,15 @@ dependencies {
     // Coil Image Loading
     implementation("io.coil-kt:coil-compose:2.7.0")
 
-    // Jetpack Media3 (ExoPlayer + HLS + UI)
+    // Jetpack Media3 (ExoPlayer + HLS + Offline Cache/Download + UI)
     val media3Version = "1.4.1"
     implementation("androidx.media3:media3-exoplayer:$media3Version")
     implementation("androidx.media3:media3-exoplayer-hls:$media3Version")
+    implementation("androidx.media3:media3-datasource:$media3Version")
     implementation("androidx.media3:media3-datasource-okhttp:$media3Version")
+    implementation("androidx.media3:media3-database:$media3Version")
     implementation("androidx.media3:media3-ui:$media3Version")
+
+    // Unit Testing
+    testImplementation("junit:junit:4.13.2")
 }

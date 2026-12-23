@@ -4,8 +4,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -22,13 +23,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,40 +38,27 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.libreplay.app.R
 import com.libreplay.app.ui.theme.*
 
 /**
- * 与设计稿一致的 LibrePlay 品牌图标（深色圆角底座 + 紫罗兰/极光青双层播放三角）
+ * 天天影视品牌图标（极光棱镜暗夜水晶播放徽标）
  */
 @Composable
 fun LibrePlayLogo(
     size: Dp = 28.dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(percent = 28)
 ) {
-    Canvas(modifier = modifier.size(size)) {
-        val w = this.size.width
-        val h = this.size.height
-        val r = w * (9f / 32f)
-        drawRoundRect(
-            color = CardSurfaceDark,
-            cornerRadius = CornerRadius(r, r)
-        )
-        val primaryTriangle = Path().apply {
-            moveTo(w * (11f / 32f), h * (9.5f / 32f))
-            lineTo(w * (23f / 32f), h * (16f / 32f))
-            lineTo(w * (11f / 32f), h * (22.5f / 32f))
-            close()
-        }
-        drawPath(primaryTriangle, color = ElectricViolet)
-
-        val accentTriangle = Path().apply {
-            moveTo(w * (11f / 32f), h * (9.5f / 32f))
-            lineTo(w * (17f / 32f), h * (16f / 32f))
-            lineTo(w * (11f / 32f), h * (22.5f / 32f))
-            close()
-        }
-        drawPath(accentTriangle, color = AuroraCyan.copy(alpha = 0.85f))
-    }
+    Image(
+        painter = painterResource(id = R.drawable.ic_brand_logo),
+        contentDescription = "天天影视",
+        contentScale = ContentScale.Crop,
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .border(0.75.dp, Color.White.copy(alpha = 0.16f), shape)
+    )
 }
 
 /**

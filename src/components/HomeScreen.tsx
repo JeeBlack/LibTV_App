@@ -86,7 +86,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             >
               <BrandLogo className="w-7 h-7" />
               <span className="font-headline text-base text-dark-on-surface tracking-tight">
-                LibrePlay
+                天天影视
               </span>
             </button>
 

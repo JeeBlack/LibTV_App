@@ -22,6 +22,15 @@ class LocalStore(context: Context) {
         val raw = prefs.getString(KEY_SOURCES, null) ?: return DemoMockSource.defaultSources
         return runCatching {
             val list = json.decodeFromString<List<VideoSource>>(raw)
+                .map { src ->
+                    if ((src.isMock || src.id == DemoMockSource.SOURCE_ID) &&
+                        src.name.startsWith("Demo Mock Source")
+                    ) {
+                        src.copy(name = DemoMockSource.defaultSource.name)
+                    } else {
+                        src
+                    }
+                }
             list.ifEmpty { DemoMockSource.defaultSources }
         }.getOrDefault(DemoMockSource.defaultSources)
     }

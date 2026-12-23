@@ -1,12 +1,18 @@
 package com.libreplay.app.ui.screens
 
 import android.app.Activity
+import android.content.Context
 import android.content.pm.ActivityInfo
+import android.media.AudioManager
+import android.provider.Settings
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -22,6 +28,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -48,6 +57,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
@@ -57,26 +67,40 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
+import com.libreplay.app.data.model.OfflineDownloadItem
+import com.libreplay.app.data.model.OfflineDownloadState
 import com.libreplay.app.data.model.PlayEpisode
 import com.libreplay.app.data.model.PlayRoute
 import com.libreplay.app.data.model.VodItem
 import com.libreplay.app.data.model.WatchHistoryEntry
 import com.libreplay.app.data.model.formatTimeMs
 import com.libreplay.app.data.model.normalizeScore
-import com.libreplay.app.data.network.PlayerCache
+import com.libreplay.app.data.offline.OfflineCacheManager
 import com.libreplay.app.ui.components.ScreenWidthClass
 import com.libreplay.app.ui.components.rememberAdaptiveLayoutSpec
 import com.libreplay.app.ui.theme.*
 import com.libreplay.app.ui.viewmodel.MainViewModel
+import com.libreplay.app.util.DragAxis
+import com.libreplay.app.util.PlayerControlHelper
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private val SPEED_OPTIONS = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+
+private data class PlayerGestureOverlayState(
+    val axis: DragAxis,
+    val ratio: Float = 0f,
+    val seekTargetMs: Long = 0L,
+    val seekDurationMs: Long = 0L,
+    val seekDeltaMs: Long = 0L
+)
 
 private data class VideoQualityOption(
     val label: String,
@@ -151,14 +175,41 @@ fun DetailPlayerScreen(
     val detailError by viewModel.detailError.collectAsState()
     val favorites by viewModel.favorites.collectAsState()
     val settings by viewModel.settings.collectAsState()
+    val offlineDownloadsById by viewModel.offlineDownloadsById.collectAsState()
 
     val savedHistory = remember(sourceId, vodId) { viewModel.getSavedProgress(sourceId, vodId) }
+    val pendingTargetUrl = remember(sourceId, vodId) {
+        viewModel.consumePendingPlaybackStreamUrl(sourceId, vodId)
+    }
 
     var routeIndex by remember(sourceId, vodId) { mutableIntStateOf(savedHistory?.routeIndex ?: 0) }
     var episodeIndex by remember(sourceId, vodId) { mutableIntStateOf(savedHistory?.episodeIndex ?: 0) }
-    var pendingSeekMs by remember(sourceId, vodId) { mutableLongStateOf(savedHistory?.positionMs ?: 0L) }
+    var pendingSeekMs by remember(sourceId, vodId) {
+        mutableLongStateOf(if (pendingTargetUrl != null) 0L else (savedHistory?.positionMs ?: 0L))
+    }
+    var pendingTargetApplied by remember(sourceId, vodId) { mutableStateOf(false) }
     var reverseOrder by remember(sourceId, vodId) { mutableStateOf(false) }
+    var cacheMode by remember(sourceId, vodId) { mutableStateOf(false) }
     var synopsisExpanded by remember(sourceId, vodId) { mutableStateOf(false) }
+
+    // 从离线缓存抽屉进入时，精准定位到点击的剧集直链（无需等待或依赖网络接口）
+    LaunchedEffect(vod, pendingTargetUrl, sourceId, vodId) {
+        val target = pendingTargetUrl ?: return@LaunchedEffect
+        val loadedVod = vod ?: return@LaunchedEffect
+        if (loadedVod.sourceId != sourceId || loadedVod.vodId != vodId) return@LaunchedEffect
+        if (pendingTargetApplied) return@LaunchedEffect
+        for ((rIdx, route) in loadedVod.routes.withIndex()) {
+            val eIdx = route.episodes.indexOfFirst { it.url.trim() == target.trim() }
+            if (eIdx >= 0) {
+                routeIndex = rIdx
+                episodeIndex = eIdx
+                pendingSeekMs = 0L
+                pendingTargetApplied = true
+                return@LaunchedEffect
+            }
+        }
+        pendingTargetApplied = true
+    }
 
     var isFullscreen by remember { mutableStateOf(false) }
     var isLocked by remember { mutableStateOf(false) }
@@ -179,9 +230,49 @@ fun DetailPlayerScreen(
     var durationMs by remember { mutableLongStateOf(0L) }
     var isDraggingSlider by remember { mutableStateOf(false) }
     var sliderDragPositionMs by remember { mutableLongStateOf(0L) }
+    var activeGesture by remember { mutableStateOf<PlayerGestureOverlayState?>(null) }
     var currentResolutionLabel by remember(sourceId, vodId) { mutableStateOf("") }
     var qualityOptions by remember(sourceId, vodId) { mutableStateOf<List<VideoQualityOption>>(emptyList()) }
     var selectedQualityLabel by remember(sourceId, vodId) { mutableStateOf<String?>(null) }
+
+    val audioManager = remember(context) {
+        context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    }
+
+    fun readCurrentBrightness(): Float {
+        val winBrightness = activity?.window?.attributes?.screenBrightness ?: -1f
+        if (winBrightness in 0f..1f) return winBrightness
+        val sys = runCatching {
+            Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
+        }.getOrDefault(128)
+        val maxSys = runCatching {
+            val resId = context.resources.getIdentifier(
+                "config_screenBrightnessSettingMaximum",
+                "integer",
+                "android"
+            )
+            if (resId != 0) context.resources.getInteger(resId) else 255
+        }.getOrDefault(255).coerceAtLeast(255)
+        val denom = if (sys > maxSys) {
+            when {
+                sys <= 1023 -> 1023f
+                sys <= 2047 -> 2047f
+                sys <= 4095 -> 4095f
+                else -> sys.toFloat()
+            }
+        } else {
+            maxSys.toFloat()
+        }
+        return (sys / denom).coerceIn(0.05f, 1f)
+    }
+
+    fun applyWindowBrightness(value: Float) {
+        val win = activity?.window ?: return
+        val clamped = value.coerceIn(0.01f, 1f)
+        val lp = win.attributes
+        lp.screenBrightness = clamped
+        win.attributes = lp
+    }
 
     var clockText by remember {
         mutableStateOf(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()))
@@ -200,6 +291,29 @@ fun DetailPlayerScreen(
     val safeEpisodeIndex = episodeIndex.coerceIn(0, (episodes.size - 1).coerceAtLeast(0))
     val currentEpisode = episodes.getOrNull(safeEpisodeIndex)
 
+    // 按当前影片+线路+剧集+流地址隔离自动跳过状态，避免切集/换线后残留旧集标记
+    var episodeStartedFromBeginning by remember(
+        sourceId,
+        vodId,
+        safeRouteIndex,
+        safeEpisodeIndex,
+        currentEpisode?.url
+    ) { mutableStateOf(pendingSeekMs <= 2_000L) }
+    var autoSkippedIntroForEp by remember(
+        sourceId,
+        vodId,
+        safeRouteIndex,
+        safeEpisodeIndex,
+        currentEpisode?.url
+    ) { mutableStateOf(false) }
+    var autoSkippedOutroForEp by remember(
+        sourceId,
+        vodId,
+        safeRouteIndex,
+        safeEpisodeIndex,
+        currentEpisode?.url
+    ) { mutableStateOf(false) }
+
     val latestVod by rememberUpdatedState(vod)
     val latestRoutes by rememberUpdatedState(currentRoutes)
     val latestEpisode by rememberUpdatedState(currentEpisode)
@@ -210,12 +324,9 @@ fun DetailPlayerScreen(
     val autoFailedRoutes = remember(sourceId, vodId, safeEpisodeIndex) { mutableStateListOf<Int>() }
     val latestAutoFailedRoutes by rememberUpdatedState(autoFailedRoutes)
 
+    // 统一使用全局单例 OfflineCacheManager 的 CacheDataSource.Factory（在线/离线共源，禁止边播边写磁盘）
     val mediaDataSourceFactory = remember(context) {
-        PlayerCache.buildDataSourceFactory(context)
-    }
-    val hlsMediaSourceFactory = remember(mediaDataSourceFactory) {
-        HlsMediaSource.Factory(mediaDataSourceFactory)
-            .setAllowChunklessPreparation(true)
+        OfflineCacheManager.getPlaybackDataSourceFactory(context)
     }
     val defaultMediaSourceFactory = remember(mediaDataSourceFactory) {
         DefaultMediaSourceFactory(mediaDataSourceFactory)
@@ -283,16 +394,23 @@ fun DetailPlayerScreen(
     }
 
     fun skipIntro() {
-        val skipMs = latestSettings.skipIntroSec * 1000L
-        val dur = exoPlayer.duration.coerceAtLeast(0L)
-        val target = if (dur > 0L) {
-            (exoPlayer.currentPosition + skipMs).coerceAtMost((dur - 3_000L).coerceAtLeast(0L))
-        } else {
-            exoPlayer.currentPosition + skipMs
+        val sec = PlayerControlHelper.clampSkipSeconds(latestSettings.skipIntroSec)
+        if (sec <= 0) {
+            viewModel.showToast("跳过片头已设为 0 秒，可在「我的-设置」中调整")
+            return
         }
+        val skipMs = sec * 1000L
+        val dur = exoPlayer.duration.coerceAtLeast(0L)
+        val curPos = exoPlayer.currentPosition.coerceAtLeast(0L)
+        val target = if (dur > 0L) {
+            (curPos + skipMs).coerceAtMost((dur - 3_000L).coerceAtLeast(0L))
+        } else {
+            curPos + skipMs
+        }
+        autoSkippedIntroForEp = true
         exoPlayer.seekTo(target)
         currentPositionMs = target
-        viewModel.showToast("已跳过 ${latestSettings.skipIntroSec} 秒片头")
+        viewModel.showToast("已跳过 ${sec} 秒片头")
     }
 
     BackHandler(enabled = isFullscreen) {
@@ -302,54 +420,14 @@ fun DetailPlayerScreen(
         routeDrawerOpen = false
     }
 
-    LaunchedEffect(currentEpisode?.url, retryCounter) {
-        val ep = currentEpisode ?: return@LaunchedEffect
-        playbackError = null
-        currentResolutionLabel = ""
-        qualityOptions = emptyList()
-        selectedQualityLabel = null
-        qualityMenuExpanded = false
-        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
-            .buildUpon()
-            .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-            .build()
-        if (!ep.isDirectStream) {
-            exoPlayer.stop()
-            exoPlayer.clearMediaItems()
-            isPlaying = false
-            isBuffering = false
-            playbackError = "当前线路为网页解析链接（非 .m3u8 / .mp4 直链），请切换其他直链线路播放。"
-            return@LaunchedEffect
-        }
-
-        isBuffering = true
-        val mediaItem = MediaItem.fromUri(ep.url)
-        val mediaSource = if (ep.url.contains(".m3u8", ignoreCase = true)) {
-            hlsMediaSourceFactory.createMediaSource(mediaItem)
-        } else {
-            defaultMediaSourceFactory.createMediaSource(mediaItem)
-        }
-        exoPlayer.setMediaSource(mediaSource)
-        exoPlayer.prepare()
-        if (pendingSeekMs > 2_000L) {
-            exoPlayer.seekTo(pendingSeekMs)
-        }
-        pendingSeekMs = 0L
-        exoPlayer.playWhenReady = true
-    }
-
-    // 下一集静默预热：当前集稳定起播 3 秒后，后台将下一集首段切片预写入 256MB 本地缓存，实现切集/连播秒开
-    val nextEpisode = episodes.getOrNull(safeEpisodeIndex + 1)
-    LaunchedEffect(isPlaying, isBuffering, playbackError, nextEpisode?.url) {
-        val next = nextEpisode ?: return@LaunchedEffect
-        if (!isPlaying || isBuffering || playbackError != null || !next.isDirectStream) {
-            return@LaunchedEffect
-        }
-        delay(3_000L)
-        PlayerCache.prefetchEpisode(context, next.url)
-    }
-
-    DisposableEffect(exoPlayer) {
+    DisposableEffect(
+        exoPlayer,
+        sourceId,
+        vodId,
+        safeRouteIndex,
+        safeEpisodeIndex,
+        currentEpisode?.url
+    ) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
@@ -361,7 +439,24 @@ fun DetailPlayerScreen(
                     Player.STATE_READY -> {
                         isBuffering = false
                         playbackError = null
-                        durationMs = exoPlayer.duration.coerceAtLeast(0L)
+                        val dur = exoPlayer.duration.coerceAtLeast(0L)
+                        durationMs = dur
+
+                        // 新集从头起播且设置了跳过片头时长（>0s）时，自动跳过片头
+                        val introSec = latestSettings.skipIntroSec
+                        val introTargetMs = PlayerControlHelper.computeAutoSkipIntroTargetMs(
+                            skipIntroSec = introSec,
+                            durationMs = dur,
+                            currentPositionMs = exoPlayer.currentPosition.coerceAtLeast(0L),
+                            startedFromBeginning = episodeStartedFromBeginning,
+                            alreadySkipped = autoSkippedIntroForEp
+                        )
+                        if (introTargetMs != null) {
+                            autoSkippedIntroForEp = true
+                            exoPlayer.seekTo(introTargetMs)
+                            currentPositionMs = introTargetMs
+                            viewModel.showToast("已自动跳过 ${introSec} 秒片头")
+                        }
                     }
                     Player.STATE_ENDED -> {
                         isBuffering = false
@@ -428,19 +523,149 @@ fun DetailPlayerScreen(
         onDispose { exoPlayer.removeListener(listener) }
     }
 
+    LaunchedEffect(
+        sourceId,
+        vodId,
+        vod?.sourceId,
+        vod?.vodId,
+        safeRouteIndex,
+        safeEpisodeIndex,
+        currentEpisode?.url,
+        retryCounter,
+        pendingTargetApplied
+    ) {
+        val loadedVod = vod ?: return@LaunchedEffect
+        if (loadedVod.sourceId != sourceId || loadedVod.vodId != vodId) return@LaunchedEffect
+        if (pendingTargetUrl != null && !pendingTargetApplied) return@LaunchedEffect
+        val ep = currentEpisode ?: return@LaunchedEffect
+        playbackError = null
+        activeGesture = null
+        isBoosted = false
+        currentResolutionLabel = ""
+        qualityOptions = emptyList()
+        selectedQualityLabel = null
+        qualityMenuExpanded = false
+        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+            .buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+            .build()
+        if (!ep.isDirectStream) {
+            exoPlayer.stop()
+            exoPlayer.clearMediaItems()
+            isPlaying = false
+            isBuffering = false
+            durationMs = 0L
+            currentPositionMs = 0L
+            playbackError = "当前线路为网页解析链接（非 .m3u8 / .mp4 直链），请切换其他直链线路播放。"
+            return@LaunchedEffect
+        }
+
+        val seekTargetMs = pendingSeekMs
+        val hasSavedSeek = seekTargetMs > 2_000L
+        episodeStartedFromBeginning = !hasSavedSeek
+        autoSkippedIntroForEp = false
+        autoSkippedOutroForEp = false
+        durationMs = 0L
+        currentPositionMs = if (hasSavedSeek) seekTargetMs else 0L
+        pendingSeekMs = 0L
+
+        isBuffering = true
+        val activeVodId = latestVod?.vodId ?: vodId
+        val offlineDownload = OfflineCacheManager.findDownload(context, activeVodId, ep.url)
+        val mediaItem = if (offlineDownload != null &&
+            (offlineDownload.state == Download.STATE_COMPLETED ||
+                (offlineDownload.state == Download.STATE_DOWNLOADING && offlineDownload.bytesDownloaded > 0L))
+        ) {
+            offlineDownload.request.toMediaItem()
+        } else {
+            MediaItem.Builder().apply {
+                setUri(ep.url)
+                if (ep.url.contains(".m3u8", ignoreCase = true)) {
+                    setMimeType(MimeTypes.APPLICATION_M3U8)
+                }
+            }.build()
+        }
+        val mediaSource = defaultMediaSourceFactory.createMediaSource(mediaItem)
+        exoPlayer.setMediaSource(mediaSource)
+        exoPlayer.prepare()
+        if (hasSavedSeek) {
+            exoPlayer.seekTo(seekTargetMs)
+        }
+        exoPlayer.playWhenReady = true
+    }
+
     LaunchedEffect(selectedSpeed, isBoosted) {
         exoPlayer.setPlaybackSpeed(if (isBoosted) 2.5f else selectedSpeed)
     }
 
-    LaunchedEffect(exoPlayer) {
+    LaunchedEffect(isLocked, isInPipMode, playbackError) {
+        if (isLocked || isInPipMode || playbackError != null) {
+            activeGesture = null
+            isBoosted = false
+        }
+    }
+
+    LaunchedEffect(
+        exoPlayer,
+        sourceId,
+        vodId,
+        safeRouteIndex,
+        safeEpisodeIndex,
+        currentEpisode?.url
+    ) {
         var tick = 0
         while (true) {
             delay(500L)
-            if (!isDraggingSlider) {
-                currentPositionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+            val isSeekingGesture = activeGesture?.axis == DragAxis.HORIZONTAL_SEEK
+            val posNow = exoPlayer.currentPosition.coerceAtLeast(0L)
+            if (!isDraggingSlider && !isSeekingGesture) {
+                currentPositionMs = posNow
             }
-            val dur = exoPlayer.duration
+            val dur = exoPlayer.duration.coerceAtLeast(0L)
             if (dur > 0L) durationMs = dur
+
+            if (!isDraggingSlider && !isSeekingGesture && playbackError == null && dur > 0L) {
+                // 兜底：部分 HLS 流在 STATE_READY 瞬间总时长尚未就绪，待时长就绪后补触发一次自动跳过片头
+                val introSec = latestSettings.skipIntroSec
+                val introTargetMs = PlayerControlHelper.computeAutoSkipIntroTargetMs(
+                    skipIntroSec = introSec,
+                    durationMs = dur,
+                    currentPositionMs = posNow,
+                    startedFromBeginning = episodeStartedFromBeginning,
+                    alreadySkipped = autoSkippedIntroForEp
+                )
+                if (introTargetMs != null && isPlaying) {
+                    autoSkippedIntroForEp = true
+                    exoPlayer.seekTo(introTargetMs)
+                    currentPositionMs = introTargetMs
+                    viewModel.showToast("已自动跳过 ${introSec} 秒片头")
+                }
+
+                // 自动跳过片尾检测（每集仅触发一次，避免用户手动拖回片尾时反复跳过）
+                val outroSec = latestSettings.skipOutroSec
+                if (PlayerControlHelper.shouldAutoSkipOutro(
+                        skipOutroSec = outroSec,
+                        skipIntroSec = introSec,
+                        durationMs = dur,
+                        currentPositionMs = posNow,
+                        isPlaying = isPlaying,
+                        alreadySkipped = autoSkippedOutroForEp
+                    )
+                ) {
+                    autoSkippedOutroForEp = true
+                    persistNow()
+                    if (latestSettings.autoPlayNext && latestEpisodeIndex + 1 < latestEpisodesSize) {
+                        episodeIndex = latestEpisodeIndex + 1
+                        pendingSeekMs = 0L
+                        viewModel.showToast("已跳过 ${outroSec} 秒片尾，自动连播下一集")
+                    } else {
+                        exoPlayer.pause()
+                        exoPlayer.seekTo(dur)
+                        currentPositionMs = dur
+                        viewModel.showToast("已自动跳过 ${outroSec} 秒片尾")
+                    }
+                }
+            }
 
             tick++
             if (tick >= 10) {
@@ -456,6 +681,8 @@ fun DetailPlayerScreen(
         hudVisible,
         isPlaying,
         isLocked,
+        isDraggingSlider,
+        activeGesture != null,
         episodeDrawerOpen,
         routeDrawerOpen,
         speedMenuExpanded,
@@ -464,6 +691,7 @@ fun DetailPlayerScreen(
         playbackError
     ) {
         if (hudVisible && isPlaying && !isLocked &&
+            !isDraggingSlider && activeGesture == null &&
             !episodeDrawerOpen && !routeDrawerOpen &&
             !speedMenuExpanded && !qualityMenuExpanded &&
             !moreMenuExpanded && playbackError == null
@@ -510,6 +738,11 @@ fun DetailPlayerScreen(
             lifecycleOwner.lifecycle.removeObserver(observer)
             persistNow()
             activity?.window?.let { win ->
+                val lp = win.attributes
+                if (lp.screenBrightness != WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE) {
+                    lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                    win.attributes = lp
+                }
                 WindowCompat.getInsetsController(win, view)
                     .show(WindowInsetsCompat.Type.systemBars())
             }
@@ -595,8 +828,62 @@ fun DetailPlayerScreen(
     val isFav = remember(favorites, currentVod.sourceId, currentVod.vodId) {
         favorites.any { it.sourceId == currentVod.sourceId && it.vodId == currentVod.vodId }
     }
+    val currentEpisodeDownload = remember(offlineDownloadsById, currentVod.vodId, currentEpisode?.url) {
+        currentEpisode?.let {
+            OfflineCacheManager.findItemForEpisode(offlineDownloadsById, currentVod.vodId, it.url)
+        }
+    }
+    val cachedEpisodeCount = remember(offlineDownloadsById, currentVod.vodId, episodes) {
+        episodes.count { ep ->
+            val dl = OfflineCacheManager.findItemForEpisode(offlineDownloadsById, currentVod.vodId, ep.url)
+            dl != null && (dl.isCompleted || dl.isActive)
+        }
+    }
 
-    val displayPosMs = if (isDraggingSlider) sliderDragPositionMs else currentPositionMs
+    fun handleEpisodeClick(realIdx: Int, ep: PlayEpisode) {
+        if (!cacheMode) {
+            selectEpisode(realIdx, 0L)
+            return
+        }
+        val existing = OfflineCacheManager.findItemForEpisode(
+            offlineDownloadsById,
+            currentVod.vodId,
+            ep.url
+        )
+        when {
+            existing == null -> {
+                viewModel.enqueueEpisodeDownload(
+                    vod = currentVod,
+                    routeName = currentRoute?.name.orEmpty(),
+                    episode = ep,
+                    episodeIndex = realIdx
+                )
+            }
+            existing.isActive -> {
+                viewModel.removeOfflineDownload(existing.contentId, ep.title)
+            }
+            existing.isFailed -> {
+                viewModel.retryOfflineDownload(existing)
+            }
+            existing.isCompleted -> {
+                viewModel.showToast("${ep.title} 已缓存（可在主页离线缓存中管理）")
+            }
+            else -> {
+                viewModel.enqueueEpisodeDownload(
+                    vod = currentVod,
+                    routeName = currentRoute?.name.orEmpty(),
+                    episode = ep,
+                    episodeIndex = realIdx
+                )
+            }
+        }
+    }
+
+    val displayPosMs = when {
+        activeGesture?.axis == DragAxis.HORIZONTAL_SEEK -> activeGesture!!.seekTargetMs
+        isDraggingSlider -> sliderDragPositionMs
+        else -> currentPositionMs
+    }
     val showControls = !isInPipMode && hudVisible && !isLocked && !isBoosted
     val showTopBar = !isInPipMode && !isLocked && !isBoosted && (hudVisible || playbackError != null || isBuffering)
     val streamBadge = remember(currentEpisode?.url) {
@@ -628,7 +915,7 @@ fun DetailPlayerScreen(
                 modifier = Modifier.fillMaxSize()
             )
 
-            // 手势层：单击显隐 HUD，长按触发 2.5x 倍速快进
+            // 手势层：单击显隐 HUD、长按 2.5x 倍速、左侧上下调亮度、右侧上下调音量、左右拖动进度条
             if (!isInPipMode) {
                 Box(
                     modifier = Modifier
@@ -638,6 +925,9 @@ fun DetailPlayerScreen(
                                 onTap = {
                                     if (isLocked) {
                                         hudVisible = !hudVisible
+                                    } else if (episodeDrawerOpen || routeDrawerOpen) {
+                                        episodeDrawerOpen = false
+                                        routeDrawerOpen = false
                                     } else {
                                         hudVisible = !hudVisible
                                         speedMenuExpanded = false
@@ -646,15 +936,198 @@ fun DetailPlayerScreen(
                                     }
                                 },
                                 onLongPress = {
-                                    if (!isLocked && currentEpisode?.isDirectStream == true && playbackError == null) {
+                                    if (!isLocked &&
+                                        !episodeDrawerOpen &&
+                                        !routeDrawerOpen &&
+                                        currentEpisode?.isDirectStream == true &&
+                                        playbackError == null
+                                    ) {
                                         isBoosted = true
                                     }
                                 },
                                 onPress = {
-                                    tryAwaitRelease()
-                                    isBoosted = false
+                                    try {
+                                        tryAwaitRelease()
+                                    } finally {
+                                        isBoosted = false
+                                    }
                                 }
                             )
+                        }
+                        .pointerInput(
+                            isLocked,
+                            sourceId,
+                            vodId,
+                            safeRouteIndex,
+                            safeEpisodeIndex,
+                            currentEpisode?.url,
+                            playbackError
+                        ) {
+                            val edgeSafePx = 16.dp.toPx()
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                if (isLocked ||
+                                    episodeDrawerOpen ||
+                                    routeDrawerOpen ||
+                                    isDraggingSlider ||
+                                    playbackError != null ||
+                                    currentEpisode?.isDirectStream != true
+                                ) {
+                                    return@awaitEachGesture
+                                }
+                                val startPos = down.position
+                                var totalDx = 0f
+                                var totalDy = 0f
+                                var lockedAxis: DragAxis? = null
+                                var startBrightness = 0.5f
+                                var startVolumeRatio = 0.5f
+                                var maxVolume = 15
+                                var lastAppliedVol = -1
+                                var startSeekMs = 0L
+                                var totalDurMs = 0L
+                                var latestSeekTargetMs = 0L
+                                var gestureCancelled = false
+                                val touchSlop = viewConfiguration.touchSlop
+
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == down.id }
+                                            ?: event.changes.firstOrNull()
+                                            ?: break
+
+                                        if (!change.pressed) {
+                                            if (lockedAxis != null) {
+                                                change.consume()
+                                            }
+                                            break
+                                        }
+                                        if (change.isConsumed || isLocked || isBoosted || episodeDrawerOpen || routeDrawerOpen) {
+                                            gestureCancelled = true
+                                            break
+                                        }
+
+                                        val delta = change.position - change.previousPosition
+                                        totalDx += delta.x
+                                        totalDy += delta.y
+
+                                        val widthPx = size.width.coerceAtLeast(1).toFloat()
+                                        val heightPx = size.height.coerceAtLeast(1).toFloat()
+
+                                        if (lockedAxis == null) {
+                                            val absX = abs(totalDx)
+                                            val absY = abs(totalDy)
+                                            if (absX < touchSlop && absY < touchSlop) continue
+
+                                            val resolved = PlayerControlHelper.resolveGestureAxis(
+                                                startX = startPos.x,
+                                                containerWidth = widthPx,
+                                                totalDx = totalDx,
+                                                totalDy = totalDy
+                                            )
+                                            when (resolved) {
+                                                DragAxis.HORIZONTAL_SEEK -> {
+                                                    val dur = exoPlayer.duration.coerceAtLeast(durationMs).coerceAtLeast(0L)
+                                                    if (dur <= 0L) break
+                                                    lockedAxis = DragAxis.HORIZONTAL_SEEK
+                                                    startSeekMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+                                                    totalDurMs = dur
+                                                    latestSeekTargetMs = startSeekMs
+                                                }
+
+                                                DragAxis.LEFT_BRIGHTNESS -> {
+                                                    if (startPos.y < edgeSafePx || startPos.y > heightPx - edgeSafePx) {
+                                                        // 避开顶/底边缘，避免拦截系统通知栏或手势导航条
+                                                        break
+                                                    }
+                                                    lockedAxis = DragAxis.LEFT_BRIGHTNESS
+                                                    startBrightness = readCurrentBrightness()
+                                                }
+
+                                                DragAxis.RIGHT_VOLUME -> {
+                                                    if (startPos.y < edgeSafePx || startPos.y > heightPx - edgeSafePx) {
+                                                        break
+                                                    }
+                                                    lockedAxis = DragAxis.RIGHT_VOLUME
+                                                    val am = audioManager
+                                                    maxVolume = (am?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 15).coerceAtLeast(1)
+                                                    val curVol = am?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0
+                                                    startVolumeRatio = curVol.toFloat() / maxVolume.toFloat()
+                                                    lastAppliedVol = curVol
+                                                }
+                                            }
+                                            speedMenuExpanded = false
+                                            qualityMenuExpanded = false
+                                            moreMenuExpanded = false
+                                        }
+
+                                        change.consume()
+
+                                        when (lockedAxis) {
+                                            DragAxis.LEFT_BRIGHTNESS -> {
+                                                val nextBrightness = PlayerControlHelper.computeBrightness(
+                                                    startBrightness = startBrightness,
+                                                    totalDy = totalDy,
+                                                    containerHeight = heightPx
+                                                )
+                                                applyWindowBrightness(nextBrightness)
+                                                activeGesture = PlayerGestureOverlayState(
+                                                    axis = DragAxis.LEFT_BRIGHTNESS,
+                                                    ratio = nextBrightness
+                                                )
+                                            }
+
+                                            DragAxis.RIGHT_VOLUME -> {
+                                                val (nextRatio, targetVol) = PlayerControlHelper.computeVolume(
+                                                    startVolumeRatio = startVolumeRatio,
+                                                    totalDy = totalDy,
+                                                    containerHeight = heightPx,
+                                                    maxVolume = maxVolume
+                                                )
+                                                if (targetVol != lastAppliedVol) {
+                                                    lastAppliedVol = targetVol
+                                                    runCatching {
+                                                        audioManager?.setStreamVolume(
+                                                            AudioManager.STREAM_MUSIC,
+                                                            targetVol,
+                                                            0
+                                                        )
+                                                    }
+                                                }
+                                                activeGesture = PlayerGestureOverlayState(
+                                                    axis = DragAxis.RIGHT_VOLUME,
+                                                    ratio = nextRatio
+                                                )
+                                            }
+
+                                            DragAxis.HORIZONTAL_SEEK -> {
+                                                val (targetMs, deltaMs) = PlayerControlHelper.computeSeekTarget(
+                                                    startPositionMs = startSeekMs,
+                                                    durationMs = totalDurMs,
+                                                    totalDx = totalDx,
+                                                    containerWidth = widthPx
+                                                )
+                                                latestSeekTargetMs = targetMs
+                                                activeGesture = PlayerGestureOverlayState(
+                                                    axis = DragAxis.HORIZONTAL_SEEK,
+                                                    ratio = if (totalDurMs > 0L) targetMs.toFloat() / totalDurMs.toFloat() else 0f,
+                                                    seekTargetMs = targetMs,
+                                                    seekDurationMs = totalDurMs,
+                                                    seekDeltaMs = deltaMs
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    if (lockedAxis == DragAxis.HORIZONTAL_SEEK && !gestureCancelled) {
+                                        autoSkippedIntroForEp = true
+                                        exoPlayer.seekTo(latestSeekTargetMs)
+                                        currentPositionMs = latestSeekTargetMs
+                                    }
+                                } finally {
+                                    activeGesture = null
+                                }
+                            }
                         }
                 )
             }
@@ -833,6 +1306,22 @@ fun DetailPlayerScreen(
                                     fontSize = 12.sp,
                                     fontFamily = FontFamily.Monospace,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+
+                        if (currentEpisodeDownload?.isCompleted == true) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = StatusOnline.copy(alpha = 0.18f),
+                                border = BorderStroke(1.dp, StatusOnline.copy(alpha = 0.55f))
+                            ) {
+                                Text(
+                                    text = "离线",
+                                    color = StatusOnline,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                                 )
                             }
                         }
@@ -1022,6 +1511,19 @@ fun DetailPlayerScreen(
                                             moreMenuExpanded = false
                                         }
                                     )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = "跳过片头/片尾：${settings.skipIntroSec}s / ${settings.skipOutroSec}s",
+                                                color = TextMuted,
+                                                fontSize = 12.sp
+                                            )
+                                        },
+                                        onClick = {
+                                            moreMenuExpanded = false
+                                            viewModel.showToast("可在「我的-设置」中自定义片头/片尾秒数（0-180s）")
+                                        }
+                                    )
                                 }
                             }
                         } else {
@@ -1051,7 +1553,12 @@ fun DetailPlayerScreen(
             // 中央状态层
             if (!isInPipMode) {
                 Box(modifier = Modifier.align(Alignment.Center)) {
+                    val gestureState = activeGesture
                     when {
+                        gestureState != null -> {
+                            PlayerGestureFeedbackOverlay(state = gestureState)
+                        }
+
                         playbackError != null -> {
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
@@ -1190,12 +1697,15 @@ fun DetailPlayerScreen(
                         SlimVideoSeekBar(
                             fraction = sliderFraction,
                             onScrubChange = { frac ->
-                                isDraggingSlider = true
-                                sliderDragPositionMs = (frac * durationMs).toLong()
+                                if (durationMs > 0L) {
+                                    isDraggingSlider = true
+                                    sliderDragPositionMs = (frac * durationMs).toLong()
+                                }
                             },
                             onScrubEnd = { frac ->
                                 if (durationMs > 0L) {
                                     val target = (frac * durationMs).toLong()
+                                    autoSkippedIntroForEp = true
                                     exoPlayer.seekTo(target)
                                     currentPositionMs = target
                                 }
@@ -1399,10 +1909,17 @@ fun DetailPlayerScreen(
                             items(orderedIndices, key = { "drawer_ep_$it" }) { realIdx ->
                                 val ep = episodes[realIdx]
                                 val active = realIdx == safeEpisodeIndex
+                                val dlItem = OfflineCacheManager.findItemForEpisode(
+                                    offlineDownloadsById,
+                                    currentVod.vodId,
+                                    ep.url
+                                )
                                 EpisodeChip(
                                     title = ep.title,
                                     active = active,
                                     showPlayingIcon = false,
+                                    cacheMode = false,
+                                    downloadItem = dlItem,
                                     onClick = { selectEpisode(realIdx, 0L) }
                                 )
                             }
@@ -1554,7 +2071,10 @@ fun DetailPlayerScreen(
 
                             EpisodeHeaderRow(
                                 episodeCount = episodes.size,
+                                cachedCount = cachedEpisodeCount,
+                                cacheMode = cacheMode,
                                 reverseOrder = reverseOrder,
+                                onToggleCacheMode = { cacheMode = !cacheMode },
                                 onToggleOrder = { reverseOrder = !reverseOrder }
                             )
 
@@ -1570,11 +2090,18 @@ fun DetailPlayerScreen(
                             ) {
                                 items(displayIndices, key = { "side_ep_$it" }) { realIdx ->
                                     val ep = episodes[realIdx]
+                                    val dlItem = OfflineCacheManager.findItemForEpisode(
+                                        offlineDownloadsById,
+                                        currentVod.vodId,
+                                        ep.url
+                                    )
                                     EpisodeChip(
                                         title = ep.title,
                                         active = realIdx == safeEpisodeIndex,
                                         showPlayingIcon = true,
-                                        onClick = { selectEpisode(realIdx, 0L) }
+                                        cacheMode = cacheMode,
+                                        downloadItem = dlItem,
+                                        onClick = { handleEpisodeClick(realIdx, ep) }
                                     )
                                 }
                             }
@@ -1585,10 +2112,10 @@ fun DetailPlayerScreen(
         }
 
         else -> {
-            // 手机竖屏 & 13.2 寸平板竖屏单栏：平板竖屏自动居中限宽并扩展选集列数至 6~8 列
+            // 手机竖屏 & 13.2 寸平板竖屏单栏：手机 4 列圆角卡片贴合缓存模式视觉，平板竖屏扩展至 6~8 列
             val isMediumOrWider = spec.widthClass != ScreenWidthClass.Compact
             val episodeColumns = when (spec.widthClass) {
-                ScreenWidthClass.Compact -> 5
+                ScreenWidthClass.Compact -> 4
                 ScreenWidthClass.Medium -> 6
                 ScreenWidthClass.Expanded, ScreenWidthClass.Large -> 8
             }
@@ -1656,7 +2183,10 @@ fun DetailPlayerScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             EpisodeHeaderRow(
                                 episodeCount = episodes.size,
+                                cachedCount = cachedEpisodeCount,
+                                cacheMode = cacheMode,
                                 reverseOrder = reverseOrder,
+                                onToggleCacheMode = { cacheMode = !cacheMode },
                                 onToggleOrder = { reverseOrder = !reverseOrder }
                             )
 
@@ -1666,22 +2196,29 @@ fun DetailPlayerScreen(
                                 episodes.indices.toList()
                             }
                             val rows = (displayList.size + episodeColumns - 1) / episodeColumns
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 for (r in 0 until rows) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         for (c in 0 until episodeColumns) {
                                             val pos = r * episodeColumns + c
                                             if (pos < displayList.size) {
                                                 val realIdx = displayList[pos]
                                                 val ep = episodes[realIdx]
+                                                val dlItem = OfflineCacheManager.findItemForEpisode(
+                                                    offlineDownloadsById,
+                                                    currentVod.vodId,
+                                                    ep.url
+                                                )
                                                 EpisodeChip(
                                                     title = ep.title,
                                                     active = realIdx == safeEpisodeIndex,
                                                     showPlayingIcon = true,
-                                                    onClick = { selectEpisode(realIdx, 0L) },
+                                                    cacheMode = cacheMode,
+                                                    downloadItem = dlItem,
+                                                    onClick = { handleEpisodeClick(realIdx, ep) },
                                                     modifier = Modifier.weight(1f)
                                                 )
                                             } else {
@@ -1905,7 +2442,10 @@ private fun RouteSelectorSection(
 @Composable
 private fun EpisodeHeaderRow(
     episodeCount: Int,
+    cachedCount: Int,
+    cacheMode: Boolean,
     reverseOrder: Boolean,
+    onToggleCacheMode: () -> Unit,
     onToggleOrder: () -> Unit
 ) {
     Row(
@@ -1913,32 +2453,85 @@ private fun EpisodeHeaderRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = "选集（共 $episodeCount 集）",
-            color = TextPrimary,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-        Surface(
-            shape = CircleShape,
-            color = CardSurfaceDark,
-            border = BorderStroke(1.dp, BorderDark),
+        Column(
             modifier = Modifier
-                .clip(CircleShape)
-                .clickable(onClick = onToggleOrder)
+                .weight(1f)
+                .padding(end = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(Icons.Rounded.SwapVert, contentDescription = null, tint = TextMuted, modifier = Modifier.size(14.dp))
+            Text(
+                text = if (cacheMode) "点选剧集缓存" else "选集（共 $episodeCount 集）",
+                color = TextPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (cacheMode) {
                 Text(
-                    text = if (reverseOrder) "倒序" else "正序",
+                    text = if (cachedCount > 0) "已选 $cachedCount 集 · 共 $episodeCount 集" else "点击剧集即加入后台缓存 · 共 $episodeCount 集",
                     color = TextMuted,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
+            }
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // 极简「⬇ 缓存」/「⬇ 缓存中」一键模式切换胶囊
+            Surface(
+                shape = CircleShape,
+                color = if (cacheMode) ElectricViolet else CardSurfaceDark,
+                border = if (cacheMode) null else BorderStroke(1.dp, BorderDark),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onToggleCacheMode)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Download,
+                        contentDescription = null,
+                        tint = if (cacheMode) OnPrimaryDark else TextPrimary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = if (cacheMode) "缓存中" else "缓存",
+                        color = if (cacheMode) OnPrimaryDark else TextPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = CardSurfaceDark,
+                border = BorderStroke(1.dp, BorderDark),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onToggleOrder)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(Icons.Rounded.SwapVert, contentDescription = null, tint = TextMuted, modifier = Modifier.size(14.dp))
+                    Text(
+                        text = if (reverseOrder) "倒序" else "正序",
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
     }
@@ -1949,41 +2542,163 @@ private fun EpisodeChip(
     title: String,
     active: Boolean,
     showPlayingIcon: Boolean,
+    cacheMode: Boolean = false,
+    downloadItem: OfflineDownloadItem? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isHighlighted = active && !cacheMode
+    val isCompleted = downloadItem?.isCompleted == true
+    val isDownloading = downloadItem?.isActive == true
+    val isFailed = downloadItem?.isFailed == true
+    val progressFraction = when {
+        downloadItem == null -> 0f
+        downloadItem.state == OfflineDownloadState.QUEUED -> 0.08f
+        else -> (downloadItem.displayPercent / 100f).coerceIn(0.05f, 1f)
+    }
+
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = if (active) ElectricViolet else CardSurfaceHigh.copy(alpha = 0.72f),
-        border = if (active) null else BorderStroke(1.dp, BorderDark),
+        shape = RoundedCornerShape(12.dp),
+        color = when {
+            isHighlighted -> ElectricViolet
+            cacheMode -> CardSurfaceDark
+            else -> CardSurfaceHigh.copy(alpha = 0.72f)
+        },
+        border = when {
+            isHighlighted -> null
+            cacheMode && isDownloading -> BorderStroke(1.dp, ElectricViolet.copy(alpha = 0.55f))
+            else -> BorderStroke(1.dp, BorderDark)
+        },
         modifier = modifier
-            .height(42.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .height(50.dp)
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            if (active && showPlayingIcon) {
-                Icon(
-                    Icons.Rounded.GraphicEq,
-                    contentDescription = null,
-                    tint = OnPrimaryDark,
-                    modifier = Modifier.size(13.dp)
-                )
-                Spacer(Modifier.width(2.dp))
+        Box(modifier = Modifier.fillMaxSize()) {
+            // 中央内容：下载中展示「集名 + 实时百分比」，其余居中展示集名
+            if (isDownloading) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = title,
+                        color = if (isHighlighted) OnPrimaryDark else TextPrimary,
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        lineHeight = 14.sp
+                    )
+                    Text(
+                        text = if (downloadItem?.state == OfflineDownloadState.QUEUED) "排队" else "${downloadItem?.displayPercent ?: 0}%",
+                        color = if (isHighlighted) OnPrimaryDark.copy(alpha = 0.8f) else TextMuted,
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        lineHeight = 12.sp
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    if (isHighlighted && showPlayingIcon) {
+                        Icon(
+                            Icons.Rounded.GraphicEq,
+                            contentDescription = null,
+                            tint = OnPrimaryDark,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(Modifier.width(2.dp))
+                    }
+                    Text(
+                        text = title,
+                        color = when {
+                            isHighlighted -> OnPrimaryDark
+                            cacheMode && !isCompleted && !isFailed -> TextMuted
+                            else -> TextPrimary
+                        },
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = if (isHighlighted || isCompleted) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-            Text(
-                text = title,
-                color = if (active) OnPrimaryDark else TextPrimary,
-                fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+
+            // 右上角：已完成翠绿色对勾 / 失败暖橙色重试图标
+            if (isCompleted) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 4.dp, end = 4.dp)
+                        .then(
+                            if (isHighlighted) {
+                                Modifier
+                                    .size(14.dp)
+                                    .clip(CircleShape)
+                                    .background(BackgroundDark.copy(alpha = 0.8f))
+                            } else Modifier
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = "已缓存",
+                        tint = StatusOnline,
+                        modifier = Modifier.size(if (isHighlighted) 10.dp else 13.dp)
+                    )
+                }
+            } else if (isFailed) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = "缓存失败，点击重试",
+                    tint = StatusWarning,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 4.dp, end = 4.dp)
+                        .size(13.dp)
+                )
+            } else if (cacheMode && !isDownloading) {
+                // 缓存点选模式下，未缓存剧集右下角极淡向下箭头提示
+                Icon(
+                    imageVector = Icons.Rounded.ArrowDownward,
+                    contentDescription = "点击缓存",
+                    tint = TextMuted.copy(alpha = 0.55f),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(bottom = 4.dp, end = 4.dp)
+                        .size(11.dp)
+                )
+            }
+
+            // 底部 2dp 纤细紫蓝进度细线（正在下载 / 排队中）
+            if (isDownloading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.5.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(SurfaceHighestDark)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progressFraction)
+                            .fillMaxHeight()
+                            .background(if (isHighlighted) AuroraCyan else ElectricViolet)
+                    )
+                }
+            }
         }
     }
 }
@@ -2131,6 +2846,168 @@ private fun formatSpeed(speed: Float): String {
 }
 
 @Composable
+private fun PlayerGestureFeedbackOverlay(state: PlayerGestureOverlayState) {
+    val overlayWidth = when (state.axis) {
+        DragAxis.HORIZONTAL_SEEK -> if (state.seekDurationMs >= 3_600_000L) 252.dp else 212.dp
+        DragAxis.LEFT_BRIGHTNESS, DragAxis.RIGHT_VOLUME -> 188.dp
+    }
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = CardSurfaceDark.copy(alpha = 0.88f),
+        border = BorderStroke(1.dp, BorderDark),
+        modifier = Modifier.width(overlayWidth)
+    ) {
+        when (state.axis) {
+            DragAxis.LEFT_BRIGHTNESS -> {
+                val pct = (state.ratio * 100f).roundToInt().coerceIn(1, 100)
+                val icon = when {
+                    pct >= 65 -> Icons.Rounded.BrightnessHigh
+                    pct >= 30 -> Icons.Rounded.BrightnessMedium
+                    else -> Icons.Rounded.BrightnessLow
+                }
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(icon, contentDescription = "亮度", tint = AuroraCyan, modifier = Modifier.size(20.dp))
+                        Text(
+                            text = "亮度 $pct%",
+                            color = TextPrimary,
+                            fontSize = 13.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(SurfaceHighestDark)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(state.ratio.coerceIn(0f, 1f))
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .background(AuroraCyan)
+                        )
+                    }
+                }
+            }
+
+            DragAxis.RIGHT_VOLUME -> {
+                val pct = (state.ratio * 100f).roundToInt().coerceIn(0, 100)
+                val icon = when {
+                    pct == 0 -> Icons.AutoMirrored.Rounded.VolumeOff
+                    pct < 50 -> Icons.AutoMirrored.Rounded.VolumeDown
+                    else -> Icons.AutoMirrored.Rounded.VolumeUp
+                }
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(icon, contentDescription = "音量", tint = ElectricViolet, modifier = Modifier.size(20.dp))
+                        Text(
+                            text = if (pct == 0) "静音" else "音量 $pct%",
+                            color = TextPrimary,
+                            fontSize = 13.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(SurfaceHighestDark)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(state.ratio.coerceIn(0f, 1f))
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .background(ElectricViolet)
+                        )
+                    }
+                }
+            }
+
+            DragAxis.HORIZONTAL_SEEK -> {
+                val deltaSec = state.seekDeltaMs / 1000L
+                val deltaLabel = when {
+                    deltaSec > 0L -> "+${deltaSec}s"
+                    deltaSec < 0L -> "${deltaSec}s"
+                    else -> "0s"
+                }
+                val icon = if (deltaSec >= 0L) Icons.Rounded.FastForward else Icons.Rounded.FastRewind
+                val forceHours = state.seekDurationMs >= 3_600_000L
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(icon, contentDescription = "调整进度", tint = ElectricViolet, modifier = Modifier.size(20.dp))
+                        Text(
+                            text = "${formatTimeMs(state.seekTargetMs, forceHours = forceHours)} / ${formatTimeMs(state.seekDurationMs, forceHours = forceHours)}",
+                            color = TextPrimary,
+                            fontSize = 13.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    Text(
+                        text = deltaLabel,
+                        color = AuroraCyan,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(SurfaceHighestDark)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(state.ratio.coerceIn(0f, 1f))
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .background(ElectricViolet)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SlimVideoSeekBar(
     fraction: Float,
     onScrubChange: (Float) -> Unit,
@@ -2139,6 +3016,8 @@ private fun SlimVideoSeekBar(
 ) {
     val clamped = fraction.coerceIn(0f, 1f)
     var latestFrac by remember { mutableFloatStateOf(clamped) }
+    val latestOnScrubChange by rememberUpdatedState(onScrubChange)
+    val latestOnScrubEnd by rememberUpdatedState(onScrubEnd)
     LaunchedEffect(clamped) { latestFrac = clamped }
 
     BoxWithConstraints(
@@ -2147,7 +3026,7 @@ private fun SlimVideoSeekBar(
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
                     val f = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                    onScrubEnd(f)
+                    latestOnScrubEnd(f)
                 }
             }
             .pointerInput(Unit) {
@@ -2155,16 +3034,16 @@ private fun SlimVideoSeekBar(
                     onDragStart = { offset ->
                         val f = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
                         latestFrac = f
-                        onScrubChange(f)
+                        latestOnScrubChange(f)
                     },
                     onHorizontalDrag = { change, _ ->
                         change.consume()
                         val f = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
                         latestFrac = f
-                        onScrubChange(f)
+                        latestOnScrubChange(f)
                     },
-                    onDragEnd = { onScrubEnd(latestFrac) },
-                    onDragCancel = { onScrubEnd(latestFrac) }
+                    onDragEnd = { latestOnScrubEnd(latestFrac) },
+                    onDragCancel = { latestOnScrubEnd(latestFrac) }
                 )
             },
         contentAlignment = Alignment.CenterStart

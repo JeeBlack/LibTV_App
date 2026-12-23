@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { FavoriteRecord, PlayerSettings, VideoSource, WatchHistoryRecord } from '../types';
 import { formatTimeMs, isValidHttpUrl, normalizeApiUrl, parseImportedSourcesJson } from '../lib/cmsParser';
 import { SAMPLE_IMPORT_JSON } from '../data/mockSource';
-import { SafeImage, SwitchToggle } from './CommonUI';
+import { BrandLogo, SafeImage, SwitchToggle } from './CommonUI';
 
 interface SourceHubScreenProps {
   sources: VideoSource[];
@@ -103,12 +103,10 @@ export const SourceHubScreen: React.FC<SourceHubScreenProps> = ({
       <header className="sticky top-0 z-30 bg-dark-surface/85 backdrop-blur-md border-b border-dark-outline-variant/40">
         <div className="max-w-6xl mx-auto px-4 lg:px-8 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-full bg-dark-primary-container text-dark-on-primary-container flex items-center justify-center font-headline text-base shrink-0">
-              L
-            </div>
+            <BrandLogo className="w-9 h-9" roundedClass="rounded-full" />
             <div className="flex flex-col min-w-0">
               <h1 className="font-headline text-base text-dark-on-surface truncate">
-                我的 · Source Hub
+                我的 · 影源中心
               </h1>
               <p className="text-xs text-dark-on-surface-variant truncate">本地配置 · 无需登录</p>
             </div>

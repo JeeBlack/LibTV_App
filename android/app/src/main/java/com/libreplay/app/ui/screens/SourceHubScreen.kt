@@ -7,8 +7,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -16,10 +20,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -30,10 +38,12 @@ import com.libreplay.app.data.model.PlayerSettings
 import com.libreplay.app.data.model.VideoSource
 import com.libreplay.app.data.model.WatchHistoryEntry
 import com.libreplay.app.data.model.formatTimeMs
+import com.libreplay.app.ui.components.LibrePlayLogo
 import com.libreplay.app.ui.components.PosterImage
 import com.libreplay.app.ui.components.rememberAdaptiveLayoutSpec
 import com.libreplay.app.ui.theme.*
 import com.libreplay.app.ui.viewmodel.MainViewModel
+import com.libreplay.app.util.PlayerControlHelper
 
 @Composable
 fun SourceHubScreen(
@@ -99,22 +109,9 @@ fun SourceHubScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(PrimaryContainerDark),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "L",
-                                color = OnPrimaryContainerDark,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 17.sp
-                            )
-                        }
+                        LibrePlayLogo(size = 38.dp, shape = CircleShape)
                         Column {
-                            Text("我的 · Source Hub", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text("我的 · 影源中心", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                             Text("本地配置 · 无需登录", color = TextMuted, fontSize = 12.sp)
                         }
                     }
@@ -335,12 +332,28 @@ fun SourceHubScreen(
 
     // 弹窗 3：播放器设置
     if (showSettingsDialog) {
+        val focusManager = LocalFocusManager.current
+        var skipIntroInput by remember(showSettingsDialog) {
+            mutableStateOf(settings.skipIntroSec.toString())
+        }
+        var skipOutroInput by remember(showSettingsDialog) {
+            mutableStateOf(settings.skipOutroSec.toString())
+        }
+
+        val (parsedIntro, introError) = PlayerControlHelper.validateSkipSeconds(skipIntroInput)
+        val (parsedOutro, outroError) = PlayerControlHelper.validateSkipSeconds(skipOutroInput)
+        val canSaveSettings = parsedIntro != null && parsedOutro != null
+        val skipRangeLabel = "${PlayerControlHelper.MIN_SKIP_SEC}-${PlayerControlHelper.MAX_SKIP_SEC} 秒（0 为关闭）"
+
         AlertDialog(
             onDismissRequest = { showSettingsDialog = false },
             containerColor = CardSurfaceDark,
             title = { Text("播放器设置", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -362,30 +375,124 @@ fun SourceHubScreen(
 
                     HorizontalDivider(color = BorderDark)
 
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("默认跳过片头时长", color = TextPrimary, fontSize = 14.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(60, 90, 120).forEach { sec ->
-                                val active = settings.skipIntroSec == sec
-                                Surface(
-                                    shape = CircleShape,
-                                    color = if (active) ElectricViolet else CardSurfaceHigh,
-                                    border = if (active) null else BorderStroke(1.dp, BorderDark),
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .clickable { viewModel.updateSettings { it.copy(skipIntroSec = sec) } }
-                                ) {
-                                    Text(
-                                        text = "${sec}秒",
-                                        color = if (active) OnPrimaryDark else TextPrimary,
-                                        fontSize = 12.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                    )
-                                }
-                            }
+                    // 自定义跳过片头时长（0-180 秒输入框 + 严格范围校验）
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("跳过片头", color = TextPrimary, fontSize = 14.sp)
+                            Text(skipRangeLabel, color = TextMuted, fontSize = 11.sp)
                         }
+                        OutlinedTextField(
+                            value = skipIntroInput,
+                            onValueChange = { raw ->
+                                skipIntroInput = sanitizeSkipSecondsInput(raw)
+                            },
+                            singleLine = true,
+                            isError = introError != null,
+                            placeholder = {
+                                Text(
+                                    "输入 ${PlayerControlHelper.MIN_SKIP_SEC}-${PlayerControlHelper.MAX_SKIP_SEC}",
+                                    fontSize = 13.sp,
+                                    color = TextMuted
+                                )
+                            },
+                            suffix = { Text("秒", color = TextMuted, fontSize = 13.sp) },
+                            trailingIcon = if (skipIntroInput.isNotEmpty()) {
+                                {
+                                    IconButton(onClick = { skipIntroInput = "" }) {
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            contentDescription = "清空跳过片头秒数",
+                                            tint = TextMuted,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            } else null,
+                            supportingText = {
+                                val hintText = when {
+                                    introError != null -> introError
+                                    parsedIntro == 0 -> "已关闭自动跳过片头（范围 ${PlayerControlHelper.MIN_SKIP_SEC}-${PlayerControlHelper.MAX_SKIP_SEC} 秒）"
+                                    else -> "开播将自动跳过前 ${parsedIntro} 秒片头"
+                                }
+                                Text(
+                                    text = hintText,
+                                    color = if (introError != null) StatusError else TextMuted,
+                                    fontSize = 11.sp
+                                )
+                            },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Next
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    // 新增：自定义跳过片尾时长（0-180 秒输入框 + 严格范围校验）
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("跳过片尾", color = TextPrimary, fontSize = 14.sp)
+                            Text(skipRangeLabel, color = TextMuted, fontSize = 11.sp)
+                        }
+                        OutlinedTextField(
+                            value = skipOutroInput,
+                            onValueChange = { raw ->
+                                skipOutroInput = sanitizeSkipSecondsInput(raw)
+                            },
+                            singleLine = true,
+                            isError = outroError != null,
+                            placeholder = {
+                                Text(
+                                    "输入 ${PlayerControlHelper.MIN_SKIP_SEC}-${PlayerControlHelper.MAX_SKIP_SEC}",
+                                    fontSize = 13.sp,
+                                    color = TextMuted
+                                )
+                            },
+                            suffix = { Text("秒", color = TextMuted, fontSize = 13.sp) },
+                            trailingIcon = if (skipOutroInput.isNotEmpty()) {
+                                {
+                                    IconButton(onClick = { skipOutroInput = "" }) {
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            contentDescription = "清空跳过片尾秒数",
+                                            tint = TextMuted,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            } else null,
+                            supportingText = {
+                                val hintText = when {
+                                    outroError != null -> outroError
+                                    parsedOutro == 0 -> "已关闭自动跳过片尾（范围 ${PlayerControlHelper.MIN_SKIP_SEC}-${PlayerControlHelper.MAX_SKIP_SEC} 秒）"
+                                    else -> "距结尾 ${parsedOutro} 秒时自动连播下一集或结束"
+                                }
+                                Text(
+                                    text = hintText,
+                                    color = if (outroError != null) StatusError else TextMuted,
+                                    fontSize = 11.sp
+                                )
+                            },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = { focusManager.clearFocus() }
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
 
                     HorizontalDivider(color = BorderDark)
@@ -417,13 +524,43 @@ fun SourceHubScreen(
                     }
                 }
             },
-            confirmButton = {
+            dismissButton = {
                 TextButton(onClick = { showSettingsDialog = false }) {
-                    Text("完成", color = ElectricViolet, fontWeight = FontWeight.Bold)
+                    Text("取消", color = TextMuted)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = canSaveSettings,
+                    onClick = {
+                        if (parsedIntro != null && parsedOutro != null) {
+                            viewModel.updateSettings {
+                                it.copy(
+                                    skipIntroSec = parsedIntro,
+                                    skipOutroSec = parsedOutro
+                                )
+                            }
+                            viewModel.showToast("已保存：跳过片头 ${parsedIntro}s / 片尾 ${parsedOutro}s")
+                            showSettingsDialog = false
+                        }
+                    }
+                ) {
+                    Text(
+                        text = "保存",
+                        color = if (canSaveSettings) ElectricViolet else TextMuted.copy(alpha = 0.5f),
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         )
     }
+}
+
+private fun sanitizeSkipSecondsInput(raw: String): String {
+    val digits = raw.filter { it.isDigit() }
+    if (digits.isEmpty()) return ""
+    val trimmedZeros = digits.trimStart('0')
+    return (if (trimmedZeros.isEmpty()) "0" else trimmedZeros).take(4)
 }
 
 @Composable

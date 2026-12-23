@@ -200,7 +200,7 @@ export async function fetchVodList(
     return {
       items: [],
       categories: categoryCache.get(base) || [{ type_id: '', type_name: '最新' }],
-      notice: `外部源「${source.name}」请求失败（${message}）。可尝试切换其他已启用源，或切回内置 Demo Mock Source 体验。`,
+      notice: `外部源「${source.name}」请求失败（${message}）。可尝试切换其他已启用源，或切回内置演示源体验。`,
     };
   }
 }

@@ -1,9 +1,15 @@
 package com.libreplay.app.ui.screens
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -16,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VideoLibrary
@@ -23,6 +31,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -32,7 +41,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.libreplay.app.data.model.OfflineDownloadItem
+import com.libreplay.app.data.model.OfflineDownloadState
 import com.libreplay.app.data.model.VodItem
+import com.libreplay.app.data.model.formatByteSize
 import com.libreplay.app.data.model.normalizeScore
 import com.libreplay.app.ui.components.AdaptiveLayoutSpec
 import com.libreplay.app.ui.components.LibrePlayLogo
@@ -58,9 +70,13 @@ fun HomeScreen(
     val isLoadingMore by viewModel.isLoadingMore.collectAsState()
     val hasMore by viewModel.hasMore.collectAsState()
     val error by viewModel.homeError.collectAsState()
+    val offlineDownloads by viewModel.offlineDownloads.collectAsState()
+    val hasActiveDownloads by viewModel.hasActiveDownloads.collectAsState()
 
     val activeSource = sources.find { it.id == activeSourceId } ?: sources.firstOrNull()
     var dropdownExpanded by remember { mutableStateOf(false) }
+    var offlineSheetVisible by remember { mutableStateOf(false) }
+    var confirmClearAll by remember { mutableStateOf(false) }
 
     val gridState = rememberLazyGridState()
     val gridColumns = spec.homeGridColumns
@@ -137,7 +153,7 @@ fun HomeScreen(
                     ) {
                         LibrePlayLogo(size = if (spec.isWideWindow) 30.dp else 28.dp)
                         Text(
-                            text = "LibrePlay",
+                            text = "天天影视",
                             color = TextPrimary,
                             fontSize = if (spec.isWideWindow) 18.sp else 17.sp,
                             fontWeight = FontWeight.Bold
@@ -240,22 +256,33 @@ fun HomeScreen(
                     }
                 }
 
-                Surface(
-                    shape = CircleShape,
-                    color = CardSurfaceDark,
-                    border = BorderStroke(1.dp, BorderDark),
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onOpenSearch)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Rounded.Search,
-                            contentDescription = "搜索",
-                            tint = TextPrimary,
-                            modifier = Modifier.size(19.dp)
-                        )
+                    // 极简离线缓存抽屉入口（存在活跃下载任务时右上角显示紫蓝色呼吸点）
+                    OfflineDownloadsTopButton(
+                        hasActiveDownloads = hasActiveDownloads,
+                        onClick = { offlineSheetVisible = true }
+                    )
+
+                    Surface(
+                        shape = CircleShape,
+                        color = CardSurfaceDark,
+                        border = BorderStroke(1.dp, BorderDark),
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onOpenSearch)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Rounded.Search,
+                                contentDescription = "搜索",
+                                tint = TextPrimary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -301,15 +328,34 @@ fun HomeScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(text = "加载失败：$error", color = StatusError, fontSize = 13.sp)
-                            Button(
-                                onClick = { viewModel.retryHome() },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = ElectricViolet,
-                                    contentColor = OnPrimaryDark
-                                ),
-                                shape = CircleShape
-                            ) {
-                                Text("重新加载", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(
+                                    onClick = { viewModel.retryHome() },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = ElectricViolet,
+                                        contentColor = OnPrimaryDark
+                                    ),
+                                    shape = CircleShape
+                                ) {
+                                    Text("重新加载", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                                if (offlineDownloads.isNotEmpty()) {
+                                    OutlinedButton(
+                                        onClick = { offlineSheetVisible = true },
+                                        border = BorderStroke(1.dp, BorderDark),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
+                                        shape = CircleShape
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Download,
+                                            contentDescription = null,
+                                            tint = StatusOnline,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Spacer(Modifier.width(5.dp))
+                                        Text("离线缓存", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
                             }
                         }
                     }
@@ -441,6 +487,381 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+
+        if (offlineSheetVisible) {
+            OfflineCacheBottomSheet(
+                items = offlineDownloads,
+                onDismiss = { offlineSheetVisible = false },
+                onClearAllClick = {
+                    if (offlineDownloads.isNotEmpty()) {
+                        confirmClearAll = true
+                    }
+                },
+                onItemClick = { item ->
+                    when {
+                        item.isCompleted -> {
+                            offlineSheetVisible = false
+                            val offlineVod = viewModel.prepareOfflinePlayback(item)
+                            onOpenDetail(offlineVod)
+                        }
+                        item.isFailed || item.state == OfflineDownloadState.STOPPED -> {
+                            viewModel.retryOfflineDownload(item)
+                        }
+                        item.state == OfflineDownloadState.QUEUED -> {
+                            viewModel.showToast("已加入下载队列，等待联网后自动缓存")
+                        }
+                        else -> {
+                            viewModel.showToast("正在缓存中（${item.displayPercent}%）")
+                        }
+                    }
+                },
+                onDeleteClick = { item ->
+                    viewModel.removeOfflineDownload(
+                        contentId = item.contentId,
+                        label = "${item.meta.vodName} · ${item.meta.episodeTitle}"
+                    )
+                }
+            )
+        }
+
+        if (confirmClearAll) {
+            AlertDialog(
+                onDismissRequest = { confirmClearAll = false },
+                containerColor = CardSurfaceDark,
+                titleContentColor = TextPrimary,
+                textContentColor = TextMuted,
+                title = { Text("清空全部离线缓存？", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
+                text = { Text("将删除全部已下载及进行中的视频切片文件并释放本地存储空间。", fontSize = 13.sp) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            confirmClearAll = false
+                            viewModel.clearAllOfflineDownloads()
+                        }
+                    ) {
+                        Text("确认清空", color = StatusError, fontWeight = FontWeight.SemiBold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmClearAll = false }) {
+                        Text("取消", color = TextMuted)
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun OfflineDownloadsTopButton(
+    hasActiveDownloads: Boolean,
+    onClick: () -> Unit
+) {
+    val pulseAlpha = if (hasActiveDownloads) {
+        val transition = rememberInfiniteTransition(label = "offline_dot_pulse")
+        transition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "offline_dot_alpha"
+        ).value
+    } else {
+        0f
+    }
+
+    Box(modifier = Modifier.size(40.dp)) {
+        Surface(
+            shape = CircleShape,
+            color = CardSurfaceDark,
+            border = BorderStroke(1.dp, BorderDark),
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(CircleShape)
+                .clickable(onClick = onClick)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Rounded.Download,
+                    contentDescription = "离线缓存",
+                    tint = TextPrimary,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+        }
+        if (hasActiveDownloads) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 7.dp, end = 7.dp)
+                    .size(8.dp)
+                    .alpha(pulseAlpha)
+                    .clip(CircleShape)
+                    .background(ElectricViolet)
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OfflineCacheBottomSheet(
+    items: List<OfflineDownloadItem>,
+    onDismiss: () -> Unit,
+    onClearAllClick: () -> Unit,
+    onItemClick: (OfflineDownloadItem) -> Unit,
+    onDeleteClick: (OfflineDownloadItem) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val warmTertiary = Color(0xFFFFB780)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = CardSurfaceDark,
+        contentColor = TextPrimary,
+        scrimColor = Color.Black.copy(alpha = 0.60f),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 12.dp, bottom = 6.dp)
+                    .width(40.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(TextMuted.copy(alpha = 0.40f))
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 320.dp, max = 560.dp)
+                .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // 抽屉头部：标题 + 右侧「清空全部」
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "离线缓存",
+                    color = TextPrimary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                if (items.isNotEmpty()) {
+                    Text(
+                        text = "清空全部",
+                        color = TextMuted,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onClearAllClick)
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            if (items.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Download,
+                            contentDescription = null,
+                            tint = TextMuted.copy(alpha = 0.6f),
+                            modifier = Modifier.size(34.dp)
+                        )
+                        Text(
+                            text = "暂无离线缓存",
+                            color = TextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "在播放页选集区点亮「缓存」即可离线下载剧集",
+                            color = TextMuted,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    items(items, key = { it.contentId }) { item ->
+                        OfflineCacheRowCard(
+                            item = item,
+                            failedColor = warmTertiary,
+                            onClick = { onItemClick(item) },
+                            onDelete = { onDeleteClick(item) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OfflineCacheRowCard(
+    item: OfflineDownloadItem,
+    failedColor: Color,
+    onClick: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // 左侧 96dp 宽 16:9 圆角缩略图
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = CardSurfaceHigh,
+            modifier = Modifier
+                .width(96.dp)
+                .aspectRatio(16f / 9f)
+        ) {
+            PosterImage(
+                url = item.meta.vodPic,
+                title = item.meta.vodName,
+                showFallbackTitle = false,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // 中间片名·集数 + 状态副文本/进度条
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Text(
+                text = "${item.meta.vodName} · ${item.meta.episodeTitle}",
+                color = TextPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            when (item.state) {
+                OfflineDownloadState.COMPLETED -> {
+                    val sizeText = formatByteSize(item.bytesDownloaded)
+                    val subtitle = if (sizeText.isNotBlank()) {
+                        "已缓存 · $sizeText · 点击离线秒播"
+                    } else {
+                        "已缓存 · 点击离线秒播"
+                    }
+                    Text(
+                        text = subtitle,
+                        color = StatusOnline,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                OfflineDownloadState.DOWNLOADING, OfflineDownloadState.QUEUED -> {
+                    val sizeText = formatByteSize(item.bytesDownloaded)
+                    val statusLabel = when {
+                        item.state == OfflineDownloadState.QUEUED -> "排队等待中..."
+                        item.displayPercent > 0 -> {
+                            if (sizeText.isNotBlank()) "下载中 ${item.displayPercent}% · $sizeText"
+                            else "下载中 ${item.displayPercent}%"
+                        }
+                        sizeText.isNotBlank() -> "下载中 · $sizeText"
+                        else -> "下载中 0%"
+                    }
+                    val fraction = if (item.state == OfflineDownloadState.QUEUED) {
+                        0.06f
+                    } else {
+                        (item.displayPercent / 100f).coerceIn(0.03f, 1f)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = statusLabel,
+                            color = TextMuted,
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.5.dp)
+                                .clip(CircleShape)
+                                .background(SurfaceHighestDark)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(fraction)
+                                    .fillMaxHeight()
+                                    .clip(CircleShape)
+                                    .background(ElectricViolet)
+                            )
+                        }
+                    }
+                }
+
+                OfflineDownloadState.FAILED -> {
+                    Text(
+                        text = "连接中断 · 点击重试",
+                        color = failedColor,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                else -> {
+                    Text(
+                        text = "已暂停 · 点击继续",
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        // 右侧删除图标按钮
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onDelete),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.DeleteOutline,
+                contentDescription = "删除缓存",
+                tint = TextMuted,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }

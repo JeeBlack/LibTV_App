@@ -39,8 +39,15 @@ function writeJson<T>(key: string, value: T): void {
 
 export const storage = {
   loadSources: (): VideoSource[] => {
+    const normalizeMockName = (list: VideoSource[]) =>
+      list.map((s) =>
+        (s.isMock || s.id === INITIAL_SOURCES[0].id) && s.name.startsWith('Demo Mock Source')
+          ? { ...s, name: INITIAL_SOURCES[0].name }
+          : s
+      );
+
     const v3 = readJson<VideoSource[] | null>(KEYS.sources, null);
-    if (Array.isArray(v3) && v3.length > 0) return v3;
+    if (Array.isArray(v3) && v3.length > 0) return normalizeMockName(v3);
 
     // 从 v2 平滑迁移：保留用户手动新增的自定义源，替换为新版实测默认源
     const legacy = readJson<VideoSource[] | null>(KEYS.legacySources, null);

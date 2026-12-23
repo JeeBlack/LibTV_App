@@ -19,8 +19,14 @@ data class PlayerSettings(
     val adFilterEnabled: Boolean = true,
     val autoPlayNext: Boolean = true,
     val defaultSpeed: Float = 1.0f,
-    val skipIntroSec: Int = 90
-)
+    val skipIntroSec: Int = 90,
+    val skipOutroSec: Int = 0
+) {
+    companion object {
+        const val MIN_SKIP_SEC = 0
+        const val MAX_SKIP_SEC = 180
+    }
+}
 
 @Serializable
 data class CmsClass(
@@ -123,6 +129,65 @@ data class SearchProgress(
     val failed: Int = 0,
     val total: Int = 0
 )
+
+/**
+ * 存入 Media3 DownloadRequest.data 的轻量离线元数据，无需额外建库即可还原离线列表与断网起播信息。
+ */
+@Serializable
+data class OfflineDownloadMeta(
+    val vodId: String,
+    val vodName: String,
+    val vodPic: String = "",
+    val episodeTitle: String,
+    val streamUrl: String,
+    val sourceId: String = "",
+    val sourceName: String = "离线缓存",
+    val episodeIndex: Int = 0,
+    val routeName: String = "离线缓存"
+)
+
+enum class OfflineDownloadState {
+    QUEUED,
+    DOWNLOADING,
+    COMPLETED,
+    FAILED,
+    STOPPED,
+    REMOVING
+}
+
+data class OfflineDownloadItem(
+    val contentId: String,
+    val meta: OfflineDownloadMeta,
+    val state: OfflineDownloadState,
+    val percentDownloaded: Float,
+    val bytesDownloaded: Long,
+    val contentLength: Long,
+    val failureReason: Int = 0,
+    val updatedAtMs: Long = 0L
+) {
+    val isCompleted: Boolean get() = state == OfflineDownloadState.COMPLETED
+    val isActive: Boolean get() = state == OfflineDownloadState.DOWNLOADING || state == OfflineDownloadState.QUEUED
+    val isFailed: Boolean get() = state == OfflineDownloadState.FAILED
+    val displayPercent: Int
+        get() = when {
+            state == OfflineDownloadState.COMPLETED -> 100
+            percentDownloaded >= 0f -> percentDownloaded.toInt().coerceIn(0, 99)
+            else -> 0
+        }
+}
+
+fun formatByteSize(bytes: Long): String {
+    if (bytes <= 0L) return ""
+    val kb = 1024.0
+    val mb = kb * 1024.0
+    val gb = mb * 1024.0
+    return when {
+        bytes >= gb -> "%.2f GB".format(bytes / gb)
+        bytes >= mb -> "%.1f MB".format(bytes / mb)
+        bytes >= kb -> "%.0f KB".format(bytes / kb)
+        else -> "$bytes B"
+    }
+}
 
 fun normalizeScore(raw: String?): String {
     val trimmed = raw?.trim().orEmpty()

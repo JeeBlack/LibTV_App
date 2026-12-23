@@ -7,6 +7,10 @@ import com.libreplay.app.data.local.LocalStore
 import com.libreplay.app.data.mock.DemoMockSource
 import com.libreplay.app.data.model.CmsClass
 import com.libreplay.app.data.model.FavoriteEntry
+import com.libreplay.app.data.model.OfflineDownloadItem
+import com.libreplay.app.data.model.OfflineDownloadMeta
+import com.libreplay.app.data.model.PlayEpisode
+import com.libreplay.app.data.model.PlayRoute
 import com.libreplay.app.data.model.PlayerSettings
 import com.libreplay.app.data.model.SearchProgress
 import com.libreplay.app.data.model.VideoSource
@@ -14,7 +18,9 @@ import com.libreplay.app.data.model.VodItem
 import com.libreplay.app.data.model.WatchHistoryEntry
 import com.libreplay.app.data.network.CmsRepository
 import com.libreplay.app.data.network.PlayerHttpClient
+import com.libreplay.app.data.offline.OfflineCacheManager
 import com.libreplay.app.data.parser.CmsParser
+import com.libreplay.app.util.PlayerControlHelper
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -80,7 +86,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _favorites = MutableStateFlow(store.loadFavorites())
     val favorites: StateFlow<List<FavoriteEntry>> = _favorites.asStateFlow()
 
-    private val _settings = MutableStateFlow(store.loadSettings())
+    private val _settings = MutableStateFlow(
+        store.loadSettings().let { loaded ->
+            loaded.copy(
+                skipIntroSec = PlayerControlHelper.clampSkipSeconds(loaded.skipIntroSec),
+                skipOutroSec = PlayerControlHelper.clampSkipSeconds(loaded.skipOutroSec)
+            )
+        }
+    )
     val settings: StateFlow<PlayerSettings> = _settings.asStateFlow()
 
     private val _isPingingAll = MutableStateFlow(false)
@@ -98,10 +111,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
 
+    // 离线缓存响应式状态流（由全局单例 OfflineCacheManager 驱动）
+    val offlineDownloads: StateFlow<List<OfflineDownloadItem>> = OfflineCacheManager.downloads
+    val offlineDownloadsById: StateFlow<Map<String, OfflineDownloadItem>> = OfflineCacheManager.downloadsById
+    val hasActiveDownloads: StateFlow<Boolean> = OfflineCacheManager.hasActiveDownloads
+
     private var toastJob: Job? = null
     private var homeJob: Job? = null
     private var searchJob: Job? = null
     private var detailJob: Job? = null
+
+    // 从离线缓存抽屉点击进入播放页时的一次性目标集定位（保证精确起播所点剧集，不依赖在线接口）
+    @Volatile
+    private var pendingPlaybackTarget: Triple<String, String, String>? = null
 
     // 内存影片详情缓存：首页/搜索 ac=videolist 已携带完整播放线路时，点击详情 0ms 秒开起播
     private val vodMemoryCache = LinkedHashMap<String, VodItem>(64, 0.75f, true)
@@ -136,7 +158,130 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         PlayerHttpClient.setAdFilterEnabled(_settings.value.adFilterEnabled)
+        OfflineCacheManager.ensureInitialized(application)
         loadHome(typeId = "", page = 1, append = false)
+    }
+
+    fun enqueueEpisodeDownload(
+        vod: VodItem,
+        routeName: String,
+        episode: PlayEpisode,
+        episodeIndex: Int
+    ) {
+        if (!episode.isDirectStream || episode.url.isBlank()) {
+            showToast("当前线路非直链流，请切换直链后再缓存")
+            return
+        }
+        val meta = OfflineDownloadMeta(
+            vodId = vod.vodId,
+            vodName = vod.vodName,
+            vodPic = vod.vodPic,
+            episodeTitle = episode.title,
+            streamUrl = episode.url.trim(),
+            sourceId = vod.sourceId,
+            sourceName = vod.sourceName,
+            episodeIndex = episodeIndex,
+            routeName = routeName
+        )
+        OfflineCacheManager.enqueueDownload(getApplication(), meta)
+        showToast("已加入离线缓存：${episode.title}")
+    }
+
+    fun retryOfflineDownload(item: OfflineDownloadItem) {
+        OfflineCacheManager.enqueueDownload(getApplication(), item.meta)
+        showToast("正在重试缓存：${item.meta.episodeTitle}")
+    }
+
+    fun removeOfflineDownload(contentId: String, label: String? = null) {
+        OfflineCacheManager.removeDownload(getApplication(), contentId)
+        showToast(if (!label.isNullOrBlank()) "已移除缓存：$label" else "已删除离线缓存")
+    }
+
+    fun clearAllOfflineDownloads() {
+        if (offlineDownloads.value.isEmpty()) return
+        OfflineCacheManager.removeAllDownloads(getApplication())
+        showToast("已清空全部离线缓存")
+    }
+
+    /**
+     * 从离线缓存抽屉点击已缓存项时调用：
+     * 无论是否断网/飞行模式，均立即构造可离线秒播的 VodItem 并定位到目标剧集直链。
+     */
+    fun prepareOfflinePlayback(item: OfflineDownloadItem): VodItem {
+        val targetSourceId = item.meta.sourceId.ifBlank { OFFLINE_SOURCE_ID }
+        val targetUrl = item.meta.streamUrl.trim()
+
+        // 若内存中已有同影片且包含该直链，直接复用完整在线选集上下文
+        val inMemory = getCachedVod(targetSourceId, item.meta.vodId)
+        if (inMemory != null && inMemory.routes.any { r ->
+                r.episodes.any { it.url.trim() == targetUrl }
+            }
+        ) {
+            pendingPlaybackTarget = Triple(inMemory.sourceId, inMemory.vodId, targetUrl)
+            return inMemory
+        }
+
+        // 否则纯离线构造：聚合该影片所有本地已缓存剧集，断网状态下 0 网络请求直接秒播
+        val offlineVod = buildOfflineVodItem(item)
+        primeDetail(offlineVod)
+        _detailVod.value = offlineVod
+        _detailError.value = null
+        _isDetailLoading.value = false
+        pendingPlaybackTarget = Triple(offlineVod.sourceId, offlineVod.vodId, targetUrl)
+        return offlineVod
+    }
+
+    fun consumePendingPlaybackStreamUrl(sourceId: String, vodId: String): String? {
+        val target = pendingPlaybackTarget ?: return null
+        if (target.first == sourceId && target.second == vodId) {
+            pendingPlaybackTarget = null
+            return target.third
+        }
+        return null
+    }
+
+    private fun buildOfflineVodItem(primary: OfflineDownloadItem): VodItem {
+        val primarySource = primary.meta.sourceId.trim()
+        val sameVodItems = offlineDownloads.value
+            .filter { dl ->
+                val sameVod = dl.meta.vodId == primary.meta.vodId
+                val dlSource = dl.meta.sourceId.trim()
+                val sameSource = primarySource.isEmpty() || dlSource.isEmpty() || dlSource == primarySource
+                sameVod && sameSource && (dl.isCompleted || dl.contentId == primary.contentId)
+            }
+            .sortedBy { it.meta.episodeIndex }
+            .ifEmpty { listOf(primary) }
+
+        val episodes = sameVodItems.map { dl ->
+            PlayEpisode(
+                title = dl.meta.episodeTitle.ifBlank { "第${dl.meta.episodeIndex + 1}集" },
+                url = dl.meta.streamUrl.trim(),
+                isDirectStream = true
+            )
+        }
+        val routeName = primary.meta.routeName.ifBlank { "离线缓存" }
+        val sourceId = primary.meta.sourceId.ifBlank { OFFLINE_SOURCE_ID }
+        val sourceName = primary.meta.sourceName.ifBlank { "本地离线" }
+
+        return VodItem(
+            sourceId = sourceId,
+            sourceName = sourceName,
+            vodId = primary.meta.vodId,
+            vodName = primary.meta.vodName.ifBlank { "离线视频" },
+            vodPic = primary.meta.vodPic,
+            vodRemarks = "已离线缓存",
+            typeName = "离线缓存",
+            vodYear = "",
+            vodArea = "",
+            vodContent = "当前影片正在从本地离线缓存播放，无需网络连接。",
+            routes = listOf(
+                PlayRoute(
+                    name = routeName,
+                    episodes = episodes,
+                    isDirectStream = true
+                )
+            )
+        )
     }
 
     fun showToast(message: String) {
@@ -263,21 +408,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadDetail(sourceId: String, vodId: String, forceRefresh: Boolean = false) {
-        val source = _sources.value.find { it.id == sourceId } ?: DemoMockSource.defaultSource
+        val matchedSource = _sources.value.find { it.id == sourceId }
+        val source = matchedSource ?: DemoMockSource.defaultSource
         detailJob?.cancel()
 
         val cached = if (!forceRefresh) getCachedVod(sourceId, vodId) else null
-        val hasPlayableRoutes = cached != null && cached.routes.any { it.episodes.isNotEmpty() }
 
-        if (hasPlayableRoutes && cached != null) {
-            // 首页/搜索 ac=videolist 已携带完整播放线路：0ms 立即透传给播放器起播
+        if (cached != null && cached.routes.any { it.episodes.isNotEmpty() }) {
+            // 首页/搜索/离线缓存已携带完整播放线路：0ms 立即透传给播放器起播（断网可用）
             _detailVod.value = cached
             _detailError.value = null
             _isDetailLoading.value = false
 
-            // 若简介或演职员信息缺失，后台静默补全元信息（保留现有 routes 避免打断正在起播的视频）
-            val needsMetadataEnrich = cached.vodContent.isBlank() || cached.vodActor.isBlank()
-            if (needsMetadataEnrich && !source.isMock && source.id != DemoMockSource.SOURCE_ID) {
+            // 若简介或演职员信息缺失且为真实在线源（排除离线构造影片），后台静默尝试补全元信息
+            val isOfflineConstructed = cached.vodRemarks == "已离线缓存"
+            val needsMetadataEnrich = !isOfflineConstructed &&
+                (cached.vodContent.isBlank() || cached.vodActor.isBlank())
+            if (needsMetadataEnrich &&
+                sourceId != OFFLINE_SOURCE_ID &&
+                matchedSource != null &&
+                !source.isMock &&
+                source.id != DemoMockSource.SOURCE_ID
+            ) {
                 detailJob = viewModelScope.launch {
                     repository.fetchDetail(source, vodId).onSuccess { fresh ->
                         val current = _detailVod.value
@@ -300,6 +452,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
+        // 若处于断网或冷进入状态且本地存在该影片已完成离线缓存，优先无感兜底秒播
+        val offlineMatch = findCompletedOfflineItem(sourceId, vodId)
+        if (!forceRefresh && sourceId == OFFLINE_SOURCE_ID && offlineMatch != null) {
+            val offlineVod = buildOfflineVodItem(offlineMatch)
+            primeDetail(offlineVod)
+            _detailVod.value = offlineVod
+            _detailError.value = null
+            _isDetailLoading.value = false
+            return
+        }
+
         // 从收藏/观看历史冷进入或缺少播放线路时：立刻清空旧数据并拉取 ac=detail
         _detailVod.value = null
         _detailError.value = null
@@ -313,11 +476,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _detailError.value = null
                 }
                 .onFailure { err ->
-                    _detailVod.value = null
-                    _detailError.value = err.message ?: "获取影片详情失败"
+                    // 断网兜底：若该影片存在本地离线缓存剧集，不报网络异常直接离线进入播放
+                    val fallbackOffline = findCompletedOfflineItem(sourceId, vodId)
+                    if (fallbackOffline != null) {
+                        val offlineVod = buildOfflineVodItem(fallbackOffline)
+                        primeDetail(offlineVod)
+                        _detailVod.value = offlineVod
+                        _detailError.value = null
+                    } else {
+                        _detailVod.value = null
+                        _detailError.value = err.message ?: "获取影片详情失败"
+                    }
                 }
             _isDetailLoading.value = false
         }
+    }
+
+    private fun findCompletedOfflineItem(sourceId: String, vodId: String): OfflineDownloadItem? {
+        val completed = offlineDownloads.value.filter { it.meta.vodId == vodId && it.isCompleted }
+        if (completed.isEmpty()) return null
+        return completed.firstOrNull { it.meta.sourceId == sourceId }
+            ?: completed.firstOrNull { it.meta.sourceId.isBlank() }
+            ?: if (sourceId == OFFLINE_SOURCE_ID) completed.firstOrNull() else null
     }
 
     fun getSavedProgress(sourceId: String, vodId: String): WatchHistoryEntry? {
@@ -370,7 +550,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateSettings(transform: (PlayerSettings) -> PlayerSettings) {
-        val next = transform(_settings.value)
+        val raw = transform(_settings.value)
+        val next = raw.copy(
+            skipIntroSec = PlayerControlHelper.clampSkipSeconds(raw.skipIntroSec),
+            skipOutroSec = PlayerControlHelper.clampSkipSeconds(raw.skipOutroSec)
+        )
         _settings.value = next
         PlayerHttpClient.setAdFilterEnabled(next.adFilterEnabled)
         store.saveSettings(next)
@@ -482,5 +666,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _isPingingAll.value = false
             showToast("全部数据源测速完成")
         }
+    }
+
+    companion object {
+        const val OFFLINE_SOURCE_ID = "offline-local"
     }
 }

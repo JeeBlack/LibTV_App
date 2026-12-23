@@ -7,11 +7,11 @@ import com.libreplay.app.data.parser.CmsParser
 
 object DemoMockSource {
     const val SOURCE_ID = "demo-mock-source"
-    const val SOURCE_NAME = "Demo Mock Source"
+    const val SOURCE_NAME = "内置演示源"
 
     val defaultSource = VideoSource(
         id = SOURCE_ID,
-        name = "Demo Mock Source（内置演示）",
+        name = "内置演示源（示例）",
         apiUrl = "mock://libreplay.local/api.php/provide/vod/",
         enabled = true,
         isMock = true,

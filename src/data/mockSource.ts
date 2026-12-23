@@ -54,7 +54,7 @@ export const MOCK_CATEGORIES: CmsCategory[] = [
 export const INITIAL_SOURCES: VideoSource[] = [
   {
     id: DEMO_MOCK_SOURCE_ID,
-    name: 'Demo Mock Source（内置演示）',
+    name: '内置演示源（示例）',
     apiUrl: 'mock://libreplay.local/api.php/provide/vod',
     enabled: true,
     isMock: true,
@@ -377,7 +377,7 @@ const RAW_MOCK_VODS: Array<Omit<VodSummary, 'sourceId' | 'sourceName' | 'routes'
 ];
 
 export function getMockVodList(typeId?: string, page = 1): VodSummary[] {
-  const sourceName = 'Demo Mock Source';
+  const sourceName = '内置演示源';
   const filtered = typeId
     ? RAW_MOCK_VODS.filter((item) => item.typeId === typeId)
     : RAW_MOCK_VODS;
@@ -423,7 +423,7 @@ export function getMockVodDetail(vodId: string): VodSummary | null {
     ...found,
     vodId,
     sourceId: DEMO_MOCK_SOURCE_ID,
-    sourceName: 'Demo Mock Source',
+    sourceName: '内置演示源',
     routes: parsePlayRoutes(found.vodPlayFrom, found.vodPlayUrl),
   };
 }
@@ -431,7 +431,7 @@ export function getMockVodDetail(vodId: string): VodSummary | null {
 export const INITIAL_HISTORY: WatchHistoryRecord[] = [
   {
     sourceId: DEMO_MOCK_SOURCE_ID,
-    sourceName: 'Demo Mock Source',
+    sourceName: '内置演示源',
     vodId: 'mock-blossoms',
     vodName: '繁花',
     vodPic: STITCH_IMAGES.posterBlossoms,
@@ -445,7 +445,7 @@ export const INITIAL_HISTORY: WatchHistoryRecord[] = [
   },
   {
     sourceId: DEMO_MOCK_SOURCE_ID,
-    sourceName: 'Demo Mock Source',
+    sourceName: '内置演示源',
     vodId: 'mock-arcane-2',
     vodName: '双城之战 第二季',
     vodPic: STITCH_IMAGES.posterArcane,
@@ -462,7 +462,7 @@ export const INITIAL_HISTORY: WatchHistoryRecord[] = [
 export const INITIAL_FAVORITES: FavoriteRecord[] = [
   {
     sourceId: DEMO_MOCK_SOURCE_ID,
-    sourceName: 'Demo Mock Source',
+    sourceName: '内置演示源',
     vodId: 'mock-joy-2',
     vodName: '庆余年 第二季',
     vodPic: STITCH_IMAGES.posterJoyOfLife,
@@ -473,7 +473,7 @@ export const INITIAL_FAVORITES: FavoriteRecord[] = [
   },
   {
     sourceId: DEMO_MOCK_SOURCE_ID,
-    sourceName: 'Demo Mock Source',
+    sourceName: '内置演示源',
     vodId: 'mock-interstellar',
     vodName: '星际穿越',
     vodPic: STITCH_IMAGES.stillInterstellar,
