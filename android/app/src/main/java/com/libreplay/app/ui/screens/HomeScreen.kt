@@ -20,8 +20,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -61,7 +59,6 @@ fun HomeScreen(
     onOpenDetail: (VodItem) -> Unit
 ) {
     val spec = rememberAdaptiveLayoutSpec()
-    val sources by viewModel.sources.collectAsState()
     val activeSourceId by viewModel.activeSourceId.collectAsState()
     val categories by viewModel.categories.collectAsState()
     val activeTypeId by viewModel.activeTypeId.collectAsState()
@@ -73,8 +70,6 @@ fun HomeScreen(
     val offlineDownloads by viewModel.offlineDownloads.collectAsState()
     val hasActiveDownloads by viewModel.hasActiveDownloads.collectAsState()
 
-    val activeSource = sources.find { it.id == activeSourceId } ?: sources.firstOrNull()
-    var dropdownExpanded by remember { mutableStateOf(false) }
     var offlineSheetVisible by remember { mutableStateOf(false) }
     var confirmClearAll by remember { mutableStateOf(false) }
 
@@ -110,13 +105,6 @@ fun HomeScreen(
         }
     }
 
-    val activeSourceShort = activeSource?.name?.substringBefore("（")?.substringBefore("(")?.trim() ?: "选择源"
-    val statusDotColor = when (activeSource?.status) {
-        "timeout" -> StatusError
-        "slow" -> StatusWarning
-        else -> StatusOnline
-    }
-
     val containerModifier = if (spec.contentMaxWidth != Dp.Unspecified) {
         Modifier
             .widthIn(max = spec.contentMaxWidth)
@@ -133,7 +121,7 @@ fun HomeScreen(
         contentAlignment = Alignment.TopCenter
     ) {
         Column(modifier = containerModifier) {
-            // 顶部栏：品牌 Logo + 数据源切换胶囊 + 圆形搜索入口
+            // 顶部栏：品牌 Logo + 离线缓存入口 + 圆形搜索入口（不展示底层视频源列表）
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -143,117 +131,16 @@ fun HomeScreen(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.clickable { viewModel.selectCategory("") }
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        modifier = Modifier.clickable { viewModel.selectCategory("") }
-                    ) {
-                        LibrePlayLogo(size = if (spec.isWideWindow) 30.dp else 28.dp)
-                        Text(
-                            text = "天天影视",
-                            color = TextPrimary,
-                            fontSize = if (spec.isWideWindow) 18.sp else 17.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    Box {
-                        Surface(
-                            shape = CircleShape,
-                            color = CardSurfaceDark,
-                            border = BorderStroke(1.dp, BorderDark),
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable { dropdownExpanded = true }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(statusDotColor)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = activeSourceShort,
-                                    color = TextPrimary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.widthIn(max = if (spec.isWideWindow) 220.dp else 120.dp)
-                                )
-                                Icon(
-                                    imageVector = Icons.Rounded.ArrowDropDown,
-                                    contentDescription = "切换源",
-                                    tint = TextMuted,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-
-                        DropdownMenu(
-                            expanded = dropdownExpanded,
-                            onDismissRequest = { dropdownExpanded = false },
-                            modifier = Modifier
-                                .widthIn(min = 220.dp, max = 300.dp)
-                                .background(CardSurfaceHigh)
-                        ) {
-                            sources.forEach { src ->
-                                val selected = src.id == activeSourceId
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                text = src.name,
-                                                color = if (selected) ElectricViolet else TextPrimary,
-                                                fontSize = 13.sp,
-                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                            ) {
-                                                src.latencyMs?.let { ms ->
-                                                    Text(
-                                                        text = "${ms}ms",
-                                                        color = if (ms > 1200L) StatusWarning else StatusOnline,
-                                                        fontSize = 11.sp,
-                                                        fontFamily = FontFamily.Monospace
-                                                    )
-                                                }
-                                                if (selected) {
-                                                    Icon(
-                                                        Icons.Rounded.Check,
-                                                        contentDescription = null,
-                                                        tint = ElectricViolet,
-                                                        modifier = Modifier.size(15.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    },
-                                    onClick = {
-                                        viewModel.selectSource(src.id)
-                                        dropdownExpanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
+                    LibrePlayLogo(size = if (spec.isWideWindow) 30.dp else 28.dp)
+                    Text(
+                        text = "天天影视",
+                        color = TextPrimary,
+                        fontSize = if (spec.isWideWindow) 18.sp else 17.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
 
                 Row(
@@ -287,33 +174,35 @@ fun HomeScreen(
                 }
             }
 
-            // 分类横向胶囊栏
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = hPad, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(categories, key = { it.typeId.ifEmpty { "latest" } }) { cat ->
-                    val selected = cat.typeId == activeTypeId
-                    Surface(
-                        shape = CircleShape,
-                        color = if (selected) ElectricViolet else CardSurfaceDark,
-                        border = if (selected) null else BorderStroke(1.dp, BorderDark),
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable { viewModel.selectCategory(cat.typeId) }
-                    ) {
-                        Text(
-                            text = cat.typeName,
-                            color = if (selected) OnPrimaryDark else TextMuted,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 7.dp)
-                        )
+            // 仅当当前数据源存在且通过有效性校验的子分类时展示分类栏，否则直接隐藏
+            if (categories.size > 1) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = hPad, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(categories, key = { it.typeId.ifEmpty { "latest" } }) { cat ->
+                        val selected = cat.typeId == activeTypeId
+                        Surface(
+                            shape = CircleShape,
+                            color = if (selected) ElectricViolet else CardSurfaceDark,
+                            border = if (selected) null else BorderStroke(1.dp, BorderDark),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { viewModel.selectCategory(cat.typeId) }
+                        ) {
+                            Text(
+                                text = cat.typeName,
+                                color = if (selected) OnPrimaryDark else TextMuted,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 15.dp, vertical = 7.dp)
+                            )
+                        }
                     }
                 }
-            }
 
-            Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(6.dp))
+            }
 
             when {
                 error != null && items.isEmpty() -> {
@@ -444,7 +333,7 @@ fun HomeScreen(
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    text = "$activeSourceShort · 共 ${gridItems.size} 部",
+                                    text = "共 ${gridItems.size} 部",
                                     color = TextMuted,
                                     fontSize = 12.sp
                                 )

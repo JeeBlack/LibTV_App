@@ -19,24 +19,43 @@ class LocalStore(context: Context) {
     }
 
     fun loadSources(): List<VideoSource> {
-        val raw = prefs.getString(KEY_SOURCES, null) ?: return DemoMockSource.defaultSources
-        return runCatching {
-            val list = json.decodeFromString<List<VideoSource>>(raw)
-                .map { src ->
-                    if ((src.isMock || src.id == DemoMockSource.SOURCE_ID) &&
-                        src.name.startsWith("Demo Mock Source")
-                    ) {
-                        src.copy(name = DemoMockSource.defaultSource.name)
-                    } else {
-                        src
-                    }
-                }
-            list.ifEmpty { DemoMockSource.defaultSources }
-        }.getOrDefault(DemoMockSource.defaultSources)
+        val savedVersion = prefs.getInt(KEY_SOURCES_VERSION, 0)
+        val raw = prefs.getString(KEY_SOURCES, null)
+
+        if (raw == null) {
+            saveSources(DemoMockSource.defaultSources)
+            return DemoMockSource.defaultSources
+        }
+
+        val parsed = runCatching {
+            json.decodeFromString<List<VideoSource>>(raw)
+        }.getOrNull().orEmpty()
+
+        // 旧版本升级平滑迁移：补齐全部 15 个内置默认资源，保留用户此前手动导入的自定义源
+        if (savedVersion < CURRENT_SOURCES_VERSION) {
+            val defaultUrls = DemoMockSource.defaultSources
+                .map { it.apiUrl.trim().trimEnd('/').lowercase() }
+                .toSet()
+            val userCustom = parsed.filter { src ->
+                val cleanUrl = src.apiUrl.trim().trimEnd('/').lowercase()
+                !src.isMock &&
+                    src.id != DemoMockSource.SOURCE_ID &&
+                    cleanUrl !in LEGACY_REPLACED_URLS &&
+                    cleanUrl !in defaultUrls
+            }
+            val migrated = DemoMockSource.defaultSources + userCustom
+            saveSources(migrated)
+            return migrated
+        }
+
+        return parsed.ifEmpty { DemoMockSource.defaultSources }
     }
 
     fun saveSources(sources: List<VideoSource>) {
-        prefs.edit().putString(KEY_SOURCES, json.encodeToString(sources)).apply()
+        prefs.edit()
+            .putString(KEY_SOURCES, json.encodeToString(sources))
+            .putInt(KEY_SOURCES_VERSION, CURRENT_SOURCES_VERSION)
+            .apply()
     }
 
     fun loadActiveSourceId(): String? {
@@ -85,6 +104,11 @@ class LocalStore(context: Context) {
 
     companion object {
         private const val KEY_SOURCES = "custom_sources_json"
+        private const val KEY_SOURCES_VERSION = "sources_preset_version"
+        private const val CURRENT_SOURCES_VERSION = 2
+        private val LEGACY_REPLACED_URLS = setOf(
+            "https://caiji.moduapi.cc/api.php/provide/vod"
+        )
         private const val KEY_ACTIVE_SOURCE = "active_source_id"
         private const val KEY_HISTORY = "watch_history_json"
         private const val KEY_FAVORITES = "favorites_json"

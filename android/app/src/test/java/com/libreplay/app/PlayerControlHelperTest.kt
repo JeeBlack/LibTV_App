@@ -1,5 +1,9 @@
 package com.libreplay.app
 
+import com.libreplay.app.data.mock.DemoMockSource
+import com.libreplay.app.data.model.VodItem
+import com.libreplay.app.data.network.CmsRepository
+import com.libreplay.app.data.parser.CmsParser
 import com.libreplay.app.util.DragAxis
 import com.libreplay.app.util.PlayerControlHelper
 import org.junit.Assert.assertEquals
@@ -455,6 +459,132 @@ class PlayerControlHelperTest {
         // 越过片头保护边界 90s+1ms 且位于片尾区间内，正常触发
         assertTrue(
             PlayerControlHelper.shouldAutoSkipOutro(skipOutroSec, skipIntroSec, durationMs, 90_001L, true, false)
+        )
+    }
+
+    // ==================== 隐藏入口连击解锁 & 默认内置 15 资源测试 ====================
+
+    @Test
+    fun registerHiddenEntryTap_fiveRapidTaps_silentFirstTwoHintsThirdFourthUnlocksFifth() {
+        val r1 = PlayerControlHelper.registerHiddenEntryTap(0, 0L, 1_000L)
+        assertEquals(1, r1.nextCount)
+        assertFalse(r1.unlocked)
+        assertNull(r1.remainingForHint)
+
+        val r2 = PlayerControlHelper.registerHiddenEntryTap(r1.nextCount, 1_000L, 1_400L)
+        assertEquals(2, r2.nextCount)
+        assertFalse(r2.unlocked)
+        assertNull(r2.remainingForHint)
+
+        val r3 = PlayerControlHelper.registerHiddenEntryTap(r2.nextCount, 1_400L, 1_800L)
+        assertEquals(3, r3.nextCount)
+        assertFalse(r3.unlocked)
+        assertEquals(2, r3.remainingForHint)
+
+        val r4 = PlayerControlHelper.registerHiddenEntryTap(r3.nextCount, 1_800L, 2_200L)
+        assertEquals(4, r4.nextCount)
+        assertFalse(r4.unlocked)
+        assertEquals(1, r4.remainingForHint)
+
+        val r5 = PlayerControlHelper.registerHiddenEntryTap(r4.nextCount, 2_200L, 2_600L)
+        assertEquals(0, r5.nextCount)
+        assertTrue(r5.unlocked)
+        assertNull(r5.remainingForHint)
+    }
+
+    @Test
+    fun registerHiddenEntryTap_exceedingInterval_resetsCountSilently() {
+        val r1 = PlayerControlHelper.registerHiddenEntryTap(3, 1_000L, 2_600L)
+        assertEquals(1, r1.nextCount)
+        assertFalse(r1.unlocked)
+        assertNull(r1.remainingForHint)
+    }
+
+    @Test
+    fun defaultPresetSources_containsAll15UniqueEnabledRealSources() {
+        val defaults = DemoMockSource.defaultSources
+        assertEquals(15, defaults.size)
+        assertTrue(defaults.all { it.enabled && !it.isMock })
+        val uniqueUrls = defaults.map { it.apiUrl.trim().trimEnd('/').lowercase() }.toSet()
+        assertEquals(15, uniqueUrls.size)
+        assertTrue(uniqueUrls.contains("https://www.hongniuzy2.com/api.php/provide/vod"))
+        assertTrue(uniqueUrls.contains("https://jyzyapi.com/provide/vod"))
+        assertTrue(uniqueUrls.contains("https://caiji.maotaizy.cc/api.php/provide/vod"))
+        assertTrue(uniqueUrls.contains("https://api.wujinapi.me/api.php/provide/vod/from/wjm3u8"))
+        assertTrue(uniqueUrls.contains("https://jszyapi.com/api.php/provide/vod/at/json"))
+        assertTrue(uniqueUrls.contains("https://ikunzyapi.com/api.php/provide/vod"))
+    }
+
+    @Test
+    fun parseBatchSourcesJson_acceptsBothUrlAndApiFieldsWithExtraMetadata() {
+        val json = """
+            [
+              {"name":"无尽","url":"https://api.wujinapi.me/api.php/provide/vod/from/wjm3u8","isAdult":false},
+              {"name":"电影天堂资源","url":"http://caiji.dyttzyapi.com/api.php/provide/vod","detail":"http://caiji.dyttzyapi.com"},
+              {"name":"红牛资源（主力/无插播）","api":"https://www.hongniuzy2.com/api.php/provide/vod"}
+            ]
+        """.trimIndent()
+        val result = CmsParser.parseBatchSourcesJson(json)
+        assertTrue(result.isSuccess)
+        val parsed = result.getOrThrow()
+        assertEquals(3, parsed.size)
+        assertEquals("无尽", parsed[0].name)
+        assertEquals("https://api.wujinapi.me/api.php/provide/vod/from/wjm3u8", parsed[0].apiUrl)
+        assertEquals("红牛资源（主力/无插播）", parsed[2].name)
+        assertEquals("https://www.hongniuzy2.com/api.php/provide/vod", parsed[2].apiUrl)
+    }
+
+    @Test
+    fun isCategoryFilterEffective_detectsWorkingAndIgnoredServerFilters() {
+        fun sampleVod(id: String, typeName: String) = VodItem(
+            sourceId = "s1",
+            sourceName = "源1",
+            vodId = id,
+            vodName = "影片$id",
+            vodPic = "",
+            vodRemarks = "",
+            typeName = typeName,
+            vodYear = "2026",
+            vodArea = ""
+        )
+
+        val latestIds = listOf("1", "2", "3", "4", "5")
+
+        // 1. 返回空列表 -> 不生效
+        assertFalse(
+            CmsRepository.isCategoryFilterEffective(latestIds, emptyList(), "动作片")
+        )
+
+        // 2. 服务端忽略 t= 参数（前 5 条 vodId 与「最新」完全一致且类型不匹配）-> 不生效
+        val ignoredResp = listOf(
+            sampleVod("1", "大陆综艺"),
+            sampleVod("2", "韩剧"),
+            sampleVod("3", "动漫"),
+            sampleVod("4", "日剧"),
+            sampleVod("5", "泰剧")
+        )
+        assertFalse(
+            CmsRepository.isCategoryFilterEffective(latestIds, ignoredResp, "动作片")
+        )
+
+        // 3. 返回内容匹配目标分类 -> 生效
+        val validResp = listOf(
+            sampleVod("101", "动作片"),
+            sampleVod("102", "动作片"),
+            sampleVod("103", "动作片")
+        )
+        assertTrue(
+            CmsRepository.isCategoryFilterEffective(latestIds, validResp, "动作片")
+        )
+
+        // 4. 即使 vodId 与最新有重叠，但多数影片类型匹配目标分类 -> 生效
+        val overlapMatchingResp = listOf(
+            sampleVod("1", "欧美剧"),
+            sampleVod("2", "欧美剧"),
+            sampleVod("3", "欧美剧")
+        )
+        assertTrue(
+            CmsRepository.isCategoryFilterEffective(latestIds, overlapMatchingResp, "欧美剧")
         )
     }
 }

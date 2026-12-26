@@ -48,10 +48,8 @@ fun SearchScreen(
     onOpenDetail: (VodItem) -> Unit
 ) {
     val spec = rememberAdaptiveLayoutSpec()
-    val sources by viewModel.sources.collectAsState()
     val results by viewModel.searchResults.collectAsState()
     val isSearching by viewModel.isSearching.collectAsState()
-    val progress by viewModel.searchProgress.collectAsState()
     val searchHistory by viewModel.searchHistory.collectAsState()
 
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -60,7 +58,6 @@ fun SearchScreen(
     var query by remember { mutableStateOf("") }
     var submittedQuery by remember { mutableStateOf("") }
 
-    val enabledCount = remember(sources) { sources.count { it.enabled } }
     val hPad = spec.horizontalPadding
     val resultColumns = if (spec.useSearchTwoColumn) 2 else 1
 
@@ -105,7 +102,7 @@ fun SearchScreen(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("输入片名聚合所有启用源...", color = TextMuted, fontSize = 13.sp) },
+                    placeholder = { Text("搜索片名、演员或导演...", color = TextMuted, fontSize = 13.sp) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = ElectricViolet) },
                     trailingIcon = {
                         if (query.isNotEmpty()) {
@@ -163,7 +160,7 @@ fun SearchScreen(
                         }
 
                         if (searchHistory.isEmpty()) {
-                            Text("暂无搜索记录，输入关键词开始多源聚合搜索。", color = TextMuted, fontSize = 12.sp)
+                            Text("暂无搜索记录，输入关键词开始搜索影片。", color = TextMuted, fontSize = 12.sp)
                         } else {
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -208,7 +205,7 @@ fun SearchScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "当前已启用 $enabledCount 个数据源。搜索时将并发请求所有启用源（互不阻塞），自动过滤无关返回并按相关性与响应延迟排序。",
+                                text = "全站并发极速检索，自动过滤无关内容，并按匹配相关性与播放流畅度优先排序。",
                                 color = TextMuted,
                                 fontSize = 12.sp,
                                 lineHeight = 18.sp
@@ -227,30 +224,17 @@ fun SearchScreen(
                 ) {
                     val statsText = buildAnnotatedString {
                         if (isSearching) {
-                            append("正在搜索 ")
-                            withStyle(SpanStyle(color = TextPrimary, fontWeight = FontWeight.SemiBold)) {
-                                append("${progress.completed + progress.failed}/${progress.total}")
-                            }
-                            append(" 源 · 已出 ")
-                            withStyle(SpanStyle(color = AuroraCyan, fontWeight = FontWeight.SemiBold)) {
-                                append("${results.size}")
-                            }
-                            append(" 条")
-                        } else {
-                            append("已从 ")
-                            withStyle(SpanStyle(color = TextPrimary, fontWeight = FontWeight.SemiBold)) {
-                                append("$enabledCount")
-                            }
-                            append(" 个启用源聚合出 ")
+                            append("正在检索中 · 已找到 ")
                             withStyle(SpanStyle(color = AuroraCyan, fontWeight = FontWeight.SemiBold)) {
                                 append("${results.size}")
                             }
                             append(" 条结果")
-                            if (progress.failed > 0) {
-                                withStyle(SpanStyle(color = StatusWarning)) {
-                                    append("（${progress.failed} 源跳过）")
-                                }
+                        } else {
+                            append("共找到 ")
+                            withStyle(SpanStyle(color = AuroraCyan, fontWeight = FontWeight.SemiBold)) {
+                                append("${results.size}")
                             }
+                            append(" 条相关结果")
                         }
                     }
                     Text(
@@ -275,7 +259,7 @@ fun SearchScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             CircularProgressIndicator(color = ElectricViolet)
-                            Text("正在并发聚合 ${progress.total} 个数据源...", color = TextMuted, fontSize = 12.sp)
+                            Text("正在极速检索影片...", color = TextMuted, fontSize = 12.sp)
                         }
                     }
                 } else if (results.isEmpty()) {
@@ -298,7 +282,7 @@ fun SearchScreen(
                             ) {
                                 Icon(Icons.Rounded.SearchOff, contentDescription = null, tint = TextMuted, modifier = Modifier.size(34.dp))
                                 Text(
-                                    text = "未在当前启用源中找到「$submittedQuery」相关影片",
+                                    text = "未找到与「$submittedQuery」相关的影片",
                                     color = TextMuted,
                                     fontSize = 13.sp
                                 )
@@ -444,8 +428,7 @@ private fun SearchResultCard(
                         modifier = Modifier.weight(1f, fill = false)
                     ) {
                         Text(
-                            text = "${item.sourceName} · ${routeCount}线路" +
-                                (item.latencyMs?.let { " · ${it}ms" } ?: ""),
+                            text = "${routeCount}条可用线路",
                             color = OnPrimaryContainerDark,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,

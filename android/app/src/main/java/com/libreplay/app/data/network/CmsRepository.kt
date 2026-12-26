@@ -41,8 +41,21 @@ class CmsRepository {
         .retryOnConnectionFailure(true)
         .build()
 
-    // 缓存各真实源从 ac=list 拉取到的分类，避免翻页/切换分类时重复请求
+    // 按规范化 apiUrl 缓存各真实源分类列表与分类筛选有效性探测结果
     private val categoryCache = ConcurrentHashMap<String, List<CmsClass>>()
+    private val categorySupportCache = ConcurrentHashMap<String, Boolean>()
+
+    private fun normalizeSourceUrl(url: String): String {
+        return url.trim().trimEnd('/').lowercase()
+    }
+
+    /**
+     * 当资源站 URL 含 PathInfo 过滤段（如 `/from/wjm3u8`）时，推导基础接口地址作为拉取分类的兜底地址。
+     */
+    private fun extractFallbackListBaseUrl(base: String): String? {
+        val idx = base.indexOf("/from/", ignoreCase = true)
+        return if (idx > 0) base.substring(0, idx).trimEnd('/') else null
+    }
 
     private fun CmsVodDto.toVodItem(source: VideoSource, latencyMs: Long?): VodItem = VodItem(
         sourceId = source.id,
@@ -116,22 +129,83 @@ class CmsRepository {
             .ifEmpty { valid.filterNot { cat -> isBlockedCategory(cat.typeName) } }
             .take(24)
 
+        if (clean.isEmpty()) return emptyList()
         return listOf(CmsClass("", "最新")) + clean
     }
 
-    private fun fetchCategoriesSync(source: VideoSource): List<CmsClass> {
-        categoryCache[source.id]?.let { return it }
-        val base = source.apiUrl.trimEnd('/')
-        val fetched = runCatching {
+    private fun fetchCategoriesFromUrl(base: String): List<CmsClass>? {
+        return runCatching {
             val (body, _) = executeGet("$base?ac=list&pg=1")
             val dto = json.decodeFromString<CmsResponseDto>(body)
             formatCategories(dto.categories)
-        }.getOrNull()
+        }.getOrNull()?.takeIf { it.size > 1 }
+    }
+
+    private fun fetchCategoriesSync(source: VideoSource): List<CmsClass> {
+        val cacheKey = normalizeSourceUrl(source.apiUrl)
+        categoryCache[cacheKey]?.let { return it }
+        val base = source.apiUrl.trimEnd('/')
+        val fetched = fetchCategoriesFromUrl(base)
+            ?: extractFallbackListBaseUrl(base)?.let { fetchCategoriesFromUrl(it) }
         if (fetched != null && fetched.size > 1) {
-            categoryCache[source.id] = fetched
+            categoryCache[cacheKey] = fetched
             return fetched
         }
-        return listOf(CmsClass("", "最新"))
+        return emptyList()
+    }
+
+    /**
+     * 探测指定数据源的 `&t=typeId` 分类筛选是否真正生效（结果按 apiUrl 缓存）：
+     * - 仅对首个有效子分类做轻量探测；
+     * - 若服务端返回空、异常或忽略 `t=` 返回与「最新」完全一致且不匹配目标分类的影片，则判定分类不生效。
+     */
+    suspend fun verifyCategoryFilterSupport(
+        source: VideoSource,
+        categories: List<CmsClass>,
+        latestItems: List<VodItem>
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (source.isMock || source.id == DemoMockSource.SOURCE_ID) return@withContext true
+        val sampleCats = categories.filter { it.typeId.isNotBlank() }.take(2)
+        if (sampleCats.isEmpty()) return@withContext false
+
+        val cacheKey = normalizeSourceUrl(source.apiUrl)
+        categorySupportCache[cacheKey]?.let { return@withContext it }
+
+        val base = source.apiUrl.trimEnd('/')
+        val latestIds = latestItems.map { it.vodId }
+
+        var supported = false
+        for (cat in sampleCats) {
+            val probed = runCatching {
+                val (body, latency) = executeGet("$base?ac=videolist&pg=1&t=${cat.typeId}")
+                val dto = json.decodeFromString<CmsResponseDto>(body)
+                dto.list
+                    .filterNot { isBlockedCategory(it.typeName) }
+                    .map { it.toVodItem(source, latency) }
+            }.getOrNull()
+
+            if (probed != null && isCategoryFilterEffective(
+                    latestVodIds = latestIds,
+                    categoryItems = probed,
+                    targetTypeName = cat.typeName
+                )
+            ) {
+                supported = true
+                break
+            }
+        }
+
+        categorySupportCache[cacheKey] = supported
+        supported
+    }
+
+    fun markCategorySupport(source: VideoSource, supported: Boolean) {
+        categorySupportCache[normalizeSourceUrl(source.apiUrl)] = supported
+    }
+
+    fun clearCategoryCaches() {
+        categoryCache.clear()
+        categorySupportCache.clear()
     }
 
     suspend fun fetchVodList(
@@ -143,6 +217,7 @@ class CmsRepository {
             if (source.isMock || source.id == DemoMockSource.SOURCE_ID) {
                 return@runCatching DemoMockSource.getList(typeId, page) to DemoMockSource.categories
             }
+            val cacheKey = normalizeSourceUrl(source.apiUrl)
             val base = source.apiUrl.trimEnd('/')
             val url = buildString {
                 append("$base?ac=videolist&pg=$page")
@@ -151,7 +226,7 @@ class CmsRepository {
 
             supervisorScope {
                 val vodDeferred = async { executeGet(url) }
-                val catDeferred = if (page == 1 && !categoryCache.containsKey(source.id)) {
+                val catDeferred = if (page == 1 && !categoryCache.containsKey(cacheKey)) {
                     async { fetchCategoriesSync(source) }
                 } else {
                     null
@@ -163,16 +238,20 @@ class CmsRepository {
                 val cats = when {
                     dto.categories.isNotEmpty() -> {
                         val formatted = formatCategories(dto.categories)
-                        categoryCache[source.id] = formatted
+                        if (formatted.size > 1) {
+                            categoryCache[cacheKey] = formatted
+                        }
                         formatted
                     }
                     catDeferred != null -> catDeferred.await()
-                    else -> categoryCache[source.id] ?: listOf(CmsClass("", "最新"))
+                    else -> categoryCache[cacheKey].orEmpty()
                 }
 
-                dto.list
+                val items = dto.list
                     .filterNot { isBlockedCategory(it.typeName) }
-                    .map { it.toVodItem(source, latency) } to cats
+                    .map { it.toVodItem(source, latency) }
+                val effectiveCats = if (categorySupportCache[cacheKey] == false) emptyList() else cats
+                items to effectiveCats
             }
         }
     }
@@ -284,5 +363,41 @@ class CmsRepository {
             val (_, latency) = executeGet("$base?ac=list&pg=1")
             latency
         }.getOrNull()
+    }
+
+    companion object {
+        /**
+         * 校验某次按分类拉取的结果是否真实生效：
+         * 1. 若返回列表为空 -> 不生效；
+         * 2. 若返回影片的 `typeName` 多数匹配目标分类名 -> 生效；
+         * 3. 若未匹配分类名且前若干条 `vodId` 与「最新」首页完全相同（服务端忽略 `&t=` 参数）-> 不生效。
+         */
+        fun isCategoryFilterEffective(
+            latestVodIds: List<String>,
+            categoryItems: List<VodItem>,
+            targetTypeName: String
+        ): Boolean {
+            if (categoryItems.isEmpty()) return false
+            val targetClean = targetTypeName.trim()
+            if (targetClean.isNotEmpty()) {
+                val matchedTypeCount = categoryItems.count { item ->
+                    val itemType = item.typeName.trim()
+                    itemType.isNotEmpty() && (
+                        itemType.equals(targetClean, ignoreCase = true) ||
+                            itemType.contains(targetClean, ignoreCase = true) ||
+                            targetClean.contains(itemType, ignoreCase = true)
+                        )
+                }
+                if (matchedTypeCount > 0 && matchedTypeCount * 2 >= categoryItems.size) {
+                    return true
+                }
+            }
+            if (latestVodIds.isEmpty()) return true
+            val compareCount = minOf(5, latestVodIds.size, categoryItems.size)
+            val identicalPrefix = (0 until compareCount).all { idx ->
+                latestVodIds[idx] == categoryItems[idx].vodId
+            }
+            return !identicalPrefix
+        }
     }
 }

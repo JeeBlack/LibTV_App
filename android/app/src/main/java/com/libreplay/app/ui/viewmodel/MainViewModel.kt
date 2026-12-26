@@ -40,13 +40,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val sources: StateFlow<List<VideoSource>> = _sources.asStateFlow()
 
     private val _activeSourceId = MutableStateFlow(
-        store.loadActiveSourceId()?.takeIf { savedId -> _sources.value.any { it.id == savedId } }
+        store.loadActiveSourceId()?.takeIf { savedId ->
+            _sources.value.any { it.id == savedId && it.enabled }
+        }
+            ?: _sources.value.firstOrNull { it.enabled }?.id
             ?: _sources.value.firstOrNull()?.id
             ?: DemoMockSource.SOURCE_ID
     )
     val activeSourceId: StateFlow<String> = _activeSourceId.asStateFlow()
 
-    private val _categories = MutableStateFlow(listOf(CmsClass("", "最新")))
+    private val _categories = MutableStateFlow<List<CmsClass>>(emptyList())
     val categories: StateFlow<List<CmsClass>> = _categories.asStateFlow()
 
     private val _activeTypeId = MutableStateFlow("")
@@ -118,8 +121,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var toastJob: Job? = null
     private var homeJob: Job? = null
+    private var categoryProbeJob: Job? = null
     private var searchJob: Job? = null
     private var detailJob: Job? = null
+    private var latestHomeVodIds: List<String> = emptyList()
 
     // 从离线缓存抽屉点击进入播放页时的一次性目标集定位（保证精确起播所点剧集，不依赖在线接口）
     @Volatile
@@ -159,7 +164,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         PlayerHttpClient.setAdFilterEnabled(_settings.value.adFilterEnabled)
         OfflineCacheManager.ensureInitialized(application)
-        loadHome(typeId = "", page = 1, append = false)
+        loadHome(typeId = "", page = 1, append = false, allowFallback = true)
     }
 
     fun enqueueEpisodeDownload(
@@ -300,36 +305,52 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectSource(sourceId: String) {
-        if (_activeSourceId.value == sourceId && _homeItems.value.isNotEmpty()) return
+        val target = _sources.value.find { it.id == sourceId } ?: return
+        if (_activeSourceId.value == sourceId && _homeItems.value.isNotEmpty() && _homeError.value == null) return
+        categoryProbeJob?.cancel()
         _activeSourceId.value = sourceId
         store.saveActiveSourceId(sourceId)
         _activeTypeId.value = ""
-        _categories.value = listOf(CmsClass("", "最新"))
-        loadHome(typeId = "", page = 1, append = false)
-        _sources.value.find { it.id == sourceId }?.let {
-            showToast("已切换主源：${it.name}")
-        }
+        _categories.value = emptyList()
+        _homeItems.value = emptyList()
+        latestHomeVodIds = emptyList()
+        // 用户主动切换数据源时严格加载所选源，不静默回退到其他源
+        loadHome(typeId = "", page = 1, append = false, allowFallback = false)
+        showToast("已切换主源：${target.name}")
     }
 
     fun selectCategory(typeId: String) {
         if (_activeTypeId.value == typeId && _homeItems.value.isNotEmpty()) return
         _activeTypeId.value = typeId
-        loadHome(typeId = typeId, page = 1, append = false)
+        loadHome(typeId = typeId, page = 1, append = false, allowFallback = false)
     }
 
     fun retryHome() {
-        loadHome(typeId = _activeTypeId.value, page = 1, append = false)
+        loadHome(
+            typeId = _activeTypeId.value,
+            page = 1,
+            append = false,
+            allowFallback = _activeTypeId.value.isEmpty()
+        )
     }
 
     fun loadMoreHome() {
         if (_isHomeLoading.value || _isLoadingMore.value || !_hasMore.value) return
-        loadHome(typeId = _activeTypeId.value, page = _homePage.value + 1, append = true)
+        loadHome(typeId = _activeTypeId.value, page = _homePage.value + 1, append = true, allowFallback = false)
     }
 
-    private fun loadHome(typeId: String, page: Int, append: Boolean) {
-        val source = getActiveSource()
+    private fun loadHome(
+        typeId: String,
+        page: Int,
+        append: Boolean,
+        allowFallback: Boolean = false
+    ) {
+        val primarySource = getActiveSource()
         if (!append) {
             homeJob?.cancel()
+            if (typeId.isEmpty()) {
+                categoryProbeJob?.cancel()
+            }
         }
         homeJob = viewModelScope.launch {
             if (append) {
@@ -339,10 +360,72 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _homeError.value = null
             }
 
-            repository.fetchVodList(source, typeId, page)
-                .onSuccess { (items, cats) ->
+            // 仅在冷启动/显式允许回退且为全部分类首屏时，才顺延尝试备用启用源；用户主动切源严格使用所选源
+            val candidates = if (allowFallback && !append && page == 1 && typeId.isEmpty()) {
+                val backups = _sources.value
+                    .filter { it.enabled && it.id != primarySource.id }
+                    .take(3)
+                listOf(primarySource) + backups
+            } else {
+                listOf(primarySource)
+            }
+
+            var loadedSuccess = false
+            var lastErrorMsg: String? = null
+
+            for (candidate in candidates) {
+                val result = repository.fetchVodList(candidate, typeId, page)
+                val pair = result.getOrNull()
+                if (pair != null && (append || pair.first.isNotEmpty() || candidate == candidates.last())) {
+                    val (items, cats) = pair
+                    if (candidate.id != _activeSourceId.value) {
+                        _activeSourceId.value = candidate.id
+                        store.saveActiveSourceId(candidate.id)
+                    }
                     primeAll(items)
-                    if (cats.isNotEmpty()) _categories.value = cats
+
+                    // 若用户主动点击某分类，检查返回结果是否真正生效；若服务端忽略 t= 参数，则自动隐藏分类栏
+                    if (!append && page == 1 && typeId.isNotEmpty()) {
+                        val targetName = _categories.value.find { it.typeId == typeId }?.typeName.orEmpty()
+                        val effective = CmsRepository.isCategoryFilterEffective(
+                            latestVodIds = latestHomeVodIds,
+                            categoryItems = items,
+                            targetTypeName = targetName
+                        )
+                        if (!effective && latestHomeVodIds.isNotEmpty()) {
+                            repository.markCategorySupport(candidate, false)
+                            _categories.value = emptyList()
+                            _activeTypeId.value = ""
+                            showToast("当前片源暂不支持分类筛选，已自动隐藏分类栏")
+                            loadHome(typeId = "", page = 1, append = false, allowFallback = false)
+                            return@launch
+                        }
+                    }
+
+                    if (!append && page == 1 && typeId.isEmpty()) {
+                        latestHomeVodIds = items.map { it.vodId }
+                        if (cats.size > 1) {
+                            // 后台轻量探测该数据源分类是否真正生效，生效才展示分类栏，失效则保持隐藏
+                            _categories.value = emptyList()
+                            categoryProbeJob?.cancel()
+                            categoryProbeJob = viewModelScope.launch {
+                                val supported = repository.verifyCategoryFilterSupport(
+                                    source = candidate,
+                                    categories = cats,
+                                    latestItems = items
+                                )
+                                if (_activeSourceId.value == candidate.id) {
+                                    _categories.value = if (supported) cats else emptyList()
+                                    if (!supported && _activeTypeId.value.isNotEmpty()) {
+                                        _activeTypeId.value = ""
+                                    }
+                                }
+                            }
+                        } else {
+                            _categories.value = emptyList()
+                        }
+                    }
+
                     _homeItems.value = if (append) {
                         (_homeItems.value + items).distinctBy { "${it.sourceId}_${it.vodId}" }
                     } else {
@@ -350,15 +433,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     _homePage.value = page
                     _hasMore.value = items.isNotEmpty()
+                    loadedSuccess = true
+                    break
+                } else {
+                    lastErrorMsg = result.exceptionOrNull()?.message ?: "加载失败"
                 }
-                .onFailure { e ->
-                    if (!append) {
-                        _homeError.value = e.message ?: "请求数据源失败"
-                        _homeItems.value = emptyList()
-                    } else {
-                        _hasMore.value = false
-                    }
+            }
+
+            if (!loadedSuccess) {
+                if (!append) {
+                    _homeError.value = lastErrorMsg ?: "内容加载失败，请检查网络后重试"
+                    _homeItems.value = emptyList()
+                } else {
+                    _hasMore.value = false
                 }
+            }
 
             _isHomeLoading.value = false
             _isLoadingMore.value = false
@@ -617,12 +706,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _sources.value = next
         store.saveSources(next)
         if (_activeSourceId.value == sourceId) {
-            val fallbackId = next.first().id
+            categoryProbeJob?.cancel()
+            val fallbackId = next.firstOrNull { it.enabled }?.id ?: next.first().id
             _activeSourceId.value = fallbackId
             store.saveActiveSourceId(fallbackId)
-            loadHome("", 1, false)
+            _activeTypeId.value = ""
+            _categories.value = emptyList()
+            _homeItems.value = emptyList()
+            latestHomeVodIds = emptyList()
+            loadHome("", 1, false, allowFallback = true)
         }
         showToast("已删除数据源")
+    }
+
+    fun resetDefaultSources() {
+        categoryProbeJob?.cancel()
+        repository.clearCategoryCaches()
+        val defaults = DemoMockSource.defaultSources
+        _sources.value = defaults
+        store.saveSources(defaults)
+        val firstId = defaults.first().id
+        _activeSourceId.value = firstId
+        store.saveActiveSourceId(firstId)
+        _activeTypeId.value = ""
+        _categories.value = emptyList()
+        _homeItems.value = emptyList()
+        latestHomeVodIds = emptyList()
+        loadHome("", 1, false, allowFallback = true)
+        showToast("已恢复 ${defaults.size} 个默认内置资源")
     }
 
     private fun latencyStatus(ms: Long?): String = when {

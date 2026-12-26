@@ -20,7 +20,6 @@ object DemoMockSource {
     )
 
     val defaultSources: List<VideoSource> = listOf(
-        defaultSource,
         VideoSource(
             id = "hongniu",
             name = "红牛资源（主力/无插播）",
@@ -37,16 +36,93 @@ object DemoMockSource {
         ),
         VideoSource(
             id = "maotai",
-            name = "茅台资源（备用）",
+            name = "茅台资源（Web直连可用）",
             apiUrl = "https://caiji.maotaizy.cc/api.php/provide/vod",
-            enabled = false,
+            enabled = true,
+            isMock = false
+        ),
+        VideoSource(
+            id = "wujin_m3u8",
+            name = "无尽",
+            apiUrl = "https://api.wujinapi.me/api.php/provide/vod/from/wjm3u8",
+            enabled = true,
+            isMock = false
+        ),
+        VideoSource(
+            id = "jisu",
+            name = "极速",
+            apiUrl = "https://jszyapi.com/api.php/provide/vod/at/json",
+            enabled = true,
+            isMock = false
+        ),
+        VideoSource(
+            id = "feifan",
+            name = "非凡",
+            apiUrl = "https://api.ffzyapi.com/api.php/provide/vod",
+            enabled = true,
+            isMock = false
+        ),
+        VideoSource(
+            id = "dytt",
+            name = "电影天堂资源",
+            apiUrl = "http://caiji.dyttzyapi.com/api.php/provide/vod",
+            enabled = true,
+            isMock = false
+        ),
+        VideoSource(
+            id = "ruyi",
+            name = "如意资源",
+            apiUrl = "https://cj.rycjapi.com/api.php/provide/vod",
+            enabled = true,
+            isMock = false
+        ),
+        VideoSource(
+            id = "ffzy5",
+            name = "非凡影视",
+            apiUrl = "http://ffzy5.tv/api.php/provide/vod",
+            enabled = true,
+            isMock = false
+        ),
+        VideoSource(
+            id = "zy360",
+            name = "360资源",
+            apiUrl = "https://360zy.com/api.php/provide/vod",
+            enabled = true,
+            isMock = false
+        ),
+        VideoSource(
+            id = "iqiyi",
+            name = "iqiyi资源",
+            apiUrl = "https://www.iqiyizyapi.com/api.php/provide/vod",
+            enabled = true,
             isMock = false
         ),
         VideoSource(
             id = "modu",
-            name = "魔都资源（备用）",
-            apiUrl = "https://caiji.moduapi.cc/api.php/provide/vod",
-            enabled = false,
+            name = "魔都资源",
+            apiUrl = "https://www.mdzyapi.com/api.php/provide/vod",
+            enabled = true,
+            isMock = false
+        ),
+        VideoSource(
+            id = "zuida",
+            name = "最大资源",
+            apiUrl = "https://api.zuidapi.com/api.php/provide/vod",
+            enabled = true,
+            isMock = false
+        ),
+        VideoSource(
+            id = "wujin",
+            name = "无尽资源",
+            apiUrl = "https://api.wujinapi.me/api.php/provide/vod",
+            enabled = true,
+            isMock = false
+        ),
+        VideoSource(
+            id = "ikun",
+            name = "iKun资源",
+            apiUrl = "https://ikunzyapi.com/api.php/provide/vod",
+            enabled = true,
             isMock = false
         )
     )

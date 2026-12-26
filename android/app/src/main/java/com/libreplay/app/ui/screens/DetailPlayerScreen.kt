@@ -2268,8 +2268,7 @@ private fun VodInfoAndSynopsis(
                     validScore.takeIf { it.isNotBlank() }?.let { "$it 分" },
                     vod.vodYear.takeIf { it.isNotBlank() },
                     vod.vodArea.takeIf { it.isNotBlank() },
-                    vod.typeName.takeIf { it.isNotBlank() },
-                    "来源：${vod.sourceName}"
+                    vod.typeName.takeIf { it.isNotBlank() }
                 ).joinToString(" · ")
                 if (meta.isNotBlank()) {
                     Text(text = meta, color = TextMuted, fontSize = 12.sp)
