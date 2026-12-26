@@ -13,8 +13,8 @@ on:
 
 jobs:
   build-ios:
-    name: Build & Test iOS (macOS 15 + Xcode)
-    runs-on: macos-15
+    name: Build & Test iOS (macOS Latest + Xcode)
+    runs-on: macos-latest
 
     steps:
       - name: Checkout repository

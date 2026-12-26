@@ -21,7 +21,7 @@
 
 1. **云端编译产包**：
    - 将包含 `ios/` 和 `.github/workflows/ios-build.yml` 的分支推送至 GitHub（或在 GitHub 仓库的 **Actions → Build iOS IPA (LibrePlay) → Run workflow** 手动触发）。
-   - 工作流会自动在 `macos-15` 环境生成工程、在 iPhone Simulator 上运行 `LibrePlayTests` 单元测试，并打包产出 **`LibrePlay-v1.0.1-iOS-unsigned.ipa`**（位于对应 Run 页面底部的 **Artifacts** 下载区）。
+   - 工作流会自动在 `macos-latest`（Apple Silicon + 最新 Xcode）环境生成工程、在 iPhone 模拟器上运行 `LibrePlayTests` 单元测试，并打包产出 **`LibrePlay-v1.0.1-iOS-unsigned.ipa`**（位于对应 Run 页面底部的 **Artifacts** 下载区）。
 2. **安装到 iPhone 17（Windows 电脑即可完成）**：
    - **方式 A · Sideloadly（最快捷，支持 Windows）**：
      1. Windows 安装 [Sideloadly](https://sideloadly.io/) 与 iTunes（非 Microsoft Store 版）；
