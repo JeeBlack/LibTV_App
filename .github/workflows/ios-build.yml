@@ -1,0 +1,96 @@
+name: Build iOS IPA (LibrePlay)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-build.yml'
+  pull_request:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-build.yml'
+
+jobs:
+  build-ios:
+    name: Build & Test iOS (macOS 15 + Xcode)
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode & SDK versions
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate LibrePlay.xcodeproj
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Run unit tests on iPhone Simulator
+        working-directory: ios
+        run: |
+          SIM_UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)["devices"]
+          candidates = []
+          for runtime, devs in data.items():
+              if "iOS" not in runtime:
+                  continue
+              for d in devs:
+                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      candidates.append((runtime, d["name"], d["udid"]))
+          # 优先选择最新 iOS 版本的 iPhone 17 / 16 Pro / 任意 iPhone
+          candidates.sort(key=lambda x: (x[0], "17" in x[1], "16" in x[1], "Pro" in x[1]), reverse=True)
+          print(candidates[0][2] if candidates else "")
+          ')
+          echo "Selected Simulator UDID: $SIM_UDID"
+          if [ -n "$SIM_UDID" ]; then
+            xcodebuild test \
+              -project LibrePlay.xcodeproj \
+              -scheme LibrePlay \
+              -destination "platform=iOS Simulator,id=$SIM_UDID" \
+              CODE_SIGNING_ALLOWED=NO
+          else
+            xcodebuild build \
+              -project LibrePlay.xcodeproj \
+              -scheme LibrePlay \
+              -destination "generic/platform=iOS Simulator" \
+              CODE_SIGNING_ALLOWED=NO
+          fi
+
+      - name: Archive Release iOS app (unsigned for sideloading)
+        working-directory: ios
+        run: |
+          xcodebuild archive \
+            -project LibrePlay.xcodeproj \
+            -scheme LibrePlay \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath build/LibrePlay.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM=""
+
+      - name: Package unsigned IPA
+        working-directory: ios
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/LibrePlay.xcarchive/Products/Applications/LibrePlay.app build/ipa/Payload/
+          cd build/ipa
+          zip -qry ../LibrePlay-v1.0.1-iOS-unsigned.ipa Payload
+          ls -lh ../LibrePlay-v1.0.1-iOS-unsigned.ipa
+          shasum -a 256 ../LibrePlay-v1.0.1-iOS-unsigned.ipa
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LibrePlay-v1.0.1-iOS-unsigned-ipa
+          path: ios/build/LibrePlay-v1.0.1-iOS-unsigned.ipa
+          retention-days: 30
