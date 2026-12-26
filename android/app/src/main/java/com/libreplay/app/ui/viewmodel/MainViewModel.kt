@@ -7,11 +7,18 @@ import com.libreplay.app.data.local.LocalStore
 import com.libreplay.app.data.mock.DemoMockSource
 import com.libreplay.app.data.model.CmsClass
 import com.libreplay.app.data.model.FavoriteEntry
+import com.libreplay.app.data.model.PlayerSettings
+import com.libreplay.app.data.model.SearchProgress
 import com.libreplay.app.data.model.VideoSource
 import com.libreplay.app.data.model.VodItem
 import com.libreplay.app.data.model.WatchHistoryEntry
 import com.libreplay.app.data.network.CmsRepository
+import com.libreplay.app.data.network.PlayerHttpClient
 import com.libreplay.app.data.parser.CmsParser
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,10 +33,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _sources = MutableStateFlow(store.loadSources())
     val sources: StateFlow<List<VideoSource>> = _sources.asStateFlow()
 
-    private val _activeSourceId = MutableStateFlow(_sources.value.firstOrNull()?.id ?: DemoMockSource.SOURCE_ID)
+    private val _activeSourceId = MutableStateFlow(
+        store.loadActiveSourceId()?.takeIf { savedId -> _sources.value.any { it.id == savedId } }
+            ?: _sources.value.firstOrNull()?.id
+            ?: DemoMockSource.SOURCE_ID
+    )
     val activeSourceId: StateFlow<String> = _activeSourceId.asStateFlow()
 
-    private val _categories = MutableStateFlow(DemoMockSource.categories)
+    private val _categories = MutableStateFlow(listOf(CmsClass("", "最新")))
     val categories: StateFlow<List<CmsClass>> = _categories.asStateFlow()
 
     private val _activeTypeId = MutableStateFlow("")
@@ -40,6 +51,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _isHomeLoading = MutableStateFlow(false)
     val isHomeLoading: StateFlow<Boolean> = _isHomeLoading.asStateFlow()
+
+    private val _isLoadingMore = MutableStateFlow(false)
+    val isLoadingMore: StateFlow<Boolean> = _isLoadingMore.asStateFlow()
 
     private val _homePage = MutableStateFlow(1)
     private val _hasMore = MutableStateFlow(true)
@@ -54,6 +68,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _isSearching = MutableStateFlow(false)
     val isSearching: StateFlow<Boolean> = _isSearching.asStateFlow()
 
+    private val _searchProgress = MutableStateFlow(SearchProgress())
+    val searchProgress: StateFlow<SearchProgress> = _searchProgress.asStateFlow()
+
     private val _searchHistory = MutableStateFlow(store.loadSearchHistory())
     val searchHistory: StateFlow<List<String>> = _searchHistory.asStateFlow()
 
@@ -63,14 +80,72 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _favorites = MutableStateFlow(store.loadFavorites())
     val favorites: StateFlow<List<FavoriteEntry>> = _favorites.asStateFlow()
 
+    private val _settings = MutableStateFlow(store.loadSettings())
+    val settings: StateFlow<PlayerSettings> = _settings.asStateFlow()
+
+    private val _isPingingAll = MutableStateFlow(false)
+    val isPingingAll: StateFlow<Boolean> = _isPingingAll.asStateFlow()
+
     private val _detailVod = MutableStateFlow<VodItem?>(null)
     val detailVod: StateFlow<VodItem?> = _detailVod.asStateFlow()
 
     private val _isDetailLoading = MutableStateFlow(false)
     val isDetailLoading: StateFlow<Boolean> = _isDetailLoading.asStateFlow()
 
+    private val _detailError = MutableStateFlow<String?>(null)
+    val detailError: StateFlow<String?> = _detailError.asStateFlow()
+
+    private val _toastMessage = MutableStateFlow<String?>(null)
+    val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
+
+    private var toastJob: Job? = null
+    private var homeJob: Job? = null
+    private var searchJob: Job? = null
+    private var detailJob: Job? = null
+
+    // 内存影片详情缓存：首页/搜索 ac=videolist 已携带完整播放线路时，点击详情 0ms 秒开起播
+    private val vodMemoryCache = LinkedHashMap<String, VodItem>(64, 0.75f, true)
+
+    private fun cacheKey(sourceId: String, vodId: String): String = "$sourceId::$vodId"
+
+    @Synchronized
+    fun primeDetail(vod: VodItem) {
+        if (vod.sourceId.isBlank() || vod.vodId.isBlank()) return
+        vodMemoryCache[cacheKey(vod.sourceId, vod.vodId)] = vod
+        if (vodMemoryCache.size > 150) {
+            val oldestKey = vodMemoryCache.entries.firstOrNull()?.key
+            if (oldestKey != null) vodMemoryCache.remove(oldestKey)
+        }
+    }
+
+    @Synchronized
+    private fun primeAll(items: List<VodItem>) {
+        for (item in items) {
+            if (item.routes.isNotEmpty()) {
+                primeDetail(item)
+            }
+        }
+    }
+
+    @Synchronized
+    private fun getCachedVod(sourceId: String, vodId: String): VodItem? {
+        return vodMemoryCache[cacheKey(sourceId, vodId)]
+            ?: _homeItems.value.find { it.sourceId == sourceId && it.vodId == vodId }
+            ?: _searchResults.value.find { it.sourceId == sourceId && it.vodId == vodId }
+    }
+
     init {
+        PlayerHttpClient.setAdFilterEnabled(_settings.value.adFilterEnabled)
         loadHome(typeId = "", page = 1, append = false)
+    }
+
+    fun showToast(message: String) {
+        toastJob?.cancel()
+        _toastMessage.value = message
+        toastJob = viewModelScope.launch {
+            delay(2200L)
+            _toastMessage.value = null
+        }
     }
 
     fun getActiveSource(): VideoSource {
@@ -80,9 +155,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectSource(sourceId: String) {
+        if (_activeSourceId.value == sourceId && _homeItems.value.isNotEmpty()) return
         _activeSourceId.value = sourceId
+        store.saveActiveSourceId(sourceId)
         _activeTypeId.value = ""
+        _categories.value = listOf(CmsClass("", "最新"))
         loadHome(typeId = "", page = 1, append = false)
+        _sources.value.find { it.id == sourceId }?.let {
+            showToast("已切换主源：${it.name}")
+        }
     }
 
     fun selectCategory(typeId: String) {
@@ -91,28 +172,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         loadHome(typeId = typeId, page = 1, append = false)
     }
 
+    fun retryHome() {
+        loadHome(typeId = _activeTypeId.value, page = 1, append = false)
+    }
+
     fun loadMoreHome() {
-        if (_isHomeLoading.value || !_hasMore.value) return
+        if (_isHomeLoading.value || _isLoadingMore.value || !_hasMore.value) return
         loadHome(typeId = _activeTypeId.value, page = _homePage.value + 1, append = true)
     }
 
     private fun loadHome(typeId: String, page: Int, append: Boolean) {
         val source = getActiveSource()
-        viewModelScope.launch {
-            _isHomeLoading.value = true
-            _homeError.value = null
+        if (!append) {
+            homeJob?.cancel()
+        }
+        homeJob = viewModelScope.launch {
+            if (append) {
+                _isLoadingMore.value = true
+            } else {
+                _isHomeLoading.value = true
+                _homeError.value = null
+            }
+
             repository.fetchVodList(source, typeId, page)
                 .onSuccess { (items, cats) ->
+                    primeAll(items)
                     if (cats.isNotEmpty()) _categories.value = cats
-                    _homeItems.value = if (append) (_homeItems.value + items).distinctBy { "${it.sourceId}_${it.vodId}" } else items
+                    _homeItems.value = if (append) {
+                        (_homeItems.value + items).distinctBy { "${it.sourceId}_${it.vodId}" }
+                    } else {
+                        items
+                    }
                     _homePage.value = page
                     _hasMore.value = items.isNotEmpty()
                 }
                 .onFailure { e ->
-                    _homeError.value = e.message ?: "请求数据源失败"
-                    if (!append) _homeItems.value = emptyList()
+                    if (!append) {
+                        _homeError.value = e.message ?: "请求数据源失败"
+                        _homeItems.value = emptyList()
+                    } else {
+                        _hasMore.value = false
+                    }
                 }
+
             _isHomeLoading.value = false
+            _isLoadingMore.value = false
         }
     }
 
@@ -123,23 +227,95 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _searchHistory.value = nextHistory
         store.saveSearchHistory(nextHistory)
 
-        viewModelScope.launch {
+        searchJob?.cancel()
+        val enabledCount = _sources.value.count { it.enabled }
+        searchJob = viewModelScope.launch {
             _isSearching.value = true
-            _searchResults.value = repository.searchAllSources(_sources.value, q)
+            _searchResults.value = emptyList()
+            _searchProgress.value = SearchProgress(completed = 0, failed = 0, total = enabledCount)
+
+            val finalResults = repository.searchAllSources(
+                sources = _sources.value,
+                keyword = q,
+                onBatch = { partial, completed, failed, total ->
+                    primeAll(partial)
+                    _searchResults.value = partial
+                    _searchProgress.value = SearchProgress(completed, failed, total)
+                }
+            )
+            primeAll(finalResults)
+            _searchResults.value = finalResults
             _isSearching.value = false
         }
+    }
+
+    fun clearSearchResults() {
+        searchJob?.cancel()
+        _isSearching.value = false
+        _searchResults.value = emptyList()
+        _searchProgress.value = SearchProgress()
     }
 
     fun clearSearchHistory() {
         _searchHistory.value = emptyList()
         store.saveSearchHistory(emptyList())
+        showToast("已清空搜索历史")
     }
 
-    fun loadDetail(sourceId: String, vodId: String) {
+    fun loadDetail(sourceId: String, vodId: String, forceRefresh: Boolean = false) {
         val source = _sources.value.find { it.id == sourceId } ?: DemoMockSource.defaultSource
-        viewModelScope.launch {
-            _isDetailLoading.value = true
-            _detailVod.value = repository.fetchDetail(source, vodId).getOrNull()
+        detailJob?.cancel()
+
+        val cached = if (!forceRefresh) getCachedVod(sourceId, vodId) else null
+        val hasPlayableRoutes = cached != null && cached.routes.any { it.episodes.isNotEmpty() }
+
+        if (hasPlayableRoutes && cached != null) {
+            // 首页/搜索 ac=videolist 已携带完整播放线路：0ms 立即透传给播放器起播
+            _detailVod.value = cached
+            _detailError.value = null
+            _isDetailLoading.value = false
+
+            // 若简介或演职员信息缺失，后台静默补全元信息（保留现有 routes 避免打断正在起播的视频）
+            val needsMetadataEnrich = cached.vodContent.isBlank() || cached.vodActor.isBlank()
+            if (needsMetadataEnrich && !source.isMock && source.id != DemoMockSource.SOURCE_ID) {
+                detailJob = viewModelScope.launch {
+                    repository.fetchDetail(source, vodId).onSuccess { fresh ->
+                        val current = _detailVod.value
+                        if (current != null && current.sourceId == sourceId && current.vodId == vodId) {
+                            val merged = current.copy(
+                                vodContent = fresh.vodContent.ifBlank { current.vodContent },
+                                vodActor = fresh.vodActor.ifBlank { current.vodActor },
+                                vodDirector = fresh.vodDirector.ifBlank { current.vodDirector },
+                                vodScore = fresh.vodScore.ifBlank { current.vodScore },
+                                vodYear = fresh.vodYear.ifBlank { current.vodYear },
+                                vodArea = fresh.vodArea.ifBlank { current.vodArea },
+                                vodRemarks = fresh.vodRemarks.ifBlank { current.vodRemarks }
+                            )
+                            primeDetail(merged)
+                            _detailVod.value = merged
+                        }
+                    }
+                }
+            }
+            return
+        }
+
+        // 从收藏/观看历史冷进入或缺少播放线路时：立刻清空旧数据并拉取 ac=detail
+        _detailVod.value = null
+        _detailError.value = null
+        _isDetailLoading.value = true
+
+        detailJob = viewModelScope.launch {
+            repository.fetchDetail(source, vodId)
+                .onSuccess { item ->
+                    primeDetail(item)
+                    _detailVod.value = item
+                    _detailError.value = null
+                }
+                .onFailure { err ->
+                    _detailVod.value = null
+                    _detailError.value = err.message ?: "获取影片详情失败"
+                }
             _isDetailLoading.value = false
         }
     }
@@ -159,17 +335,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearHistory() {
         _history.value = emptyList()
         store.saveHistory(emptyList())
-    }
-
-    fun isFavorite(sourceId: String, vodId: String): Boolean {
-        return _favorites.value.any { it.sourceId == sourceId && it.vodId == vodId }
+        showToast("已清空观看记录")
     }
 
     fun toggleFavorite(vod: VodItem) {
-        val exists = isFavorite(vod.sourceId, vod.vodId)
+        val exists = _favorites.value.any { it.sourceId == vod.sourceId && it.vodId == vod.vodId }
         val next = if (exists) {
+            showToast("已取消收藏")
             _favorites.value.filterNot { it.sourceId == vod.sourceId && it.vodId == vod.vodId }
         } else {
+            showToast("已加入收藏")
             listOf(
                 FavoriteEntry(
                     sourceId = vod.sourceId,
@@ -178,7 +353,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     vodName = vod.vodName,
                     vodPic = vod.vodPic,
                     vodRemarks = vod.vodRemarks,
-                    vodYear = vod.vodYear
+                    vodYear = vod.vodYear,
+                    vodScore = vod.vodScore
                 )
             ) + _favorites.value
         }
@@ -186,12 +362,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         store.saveFavorites(next)
     }
 
-    fun addSource(name: String, apiUrl: String) {
+    fun removeFavorite(sourceId: String, vodId: String) {
+        val next = _favorites.value.filterNot { it.sourceId == sourceId && it.vodId == vodId }
+        _favorites.value = next
+        store.saveFavorites(next)
+        showToast("已移除收藏")
+    }
+
+    fun updateSettings(transform: (PlayerSettings) -> PlayerSettings) {
+        val next = transform(_settings.value)
+        _settings.value = next
+        PlayerHttpClient.setAdFilterEnabled(next.adFilterEnabled)
+        store.saveSettings(next)
+    }
+
+    fun addSource(name: String, apiUrl: String): Result<Unit> {
+        val cleanName = name.trim()
         val cleanUrl = apiUrl.trim().trimEnd('/')
-        if (name.isBlank() || cleanUrl.isBlank()) return
+        if (cleanName.isBlank()) return Result.failure(IllegalArgumentException("请输入站点名称"))
+        if (!cleanUrl.startsWith("http://", ignoreCase = true) &&
+            !cleanUrl.startsWith("https://", ignoreCase = true)
+        ) {
+            return Result.failure(IllegalArgumentException("请输入有效的 http:// 或 https:// 接口地址"))
+        }
+        if (_sources.value.any { it.apiUrl.equals(cleanUrl, ignoreCase = true) }) {
+            return Result.failure(IllegalArgumentException("该数据源地址已存在"))
+        }
+
         val newSrc = VideoSource(
             id = "custom_${UUID.randomUUID().toString().take(8)}",
-            name = name.trim(),
+            name = cleanName,
             apiUrl = cleanUrl,
             enabled = true,
             isMock = false
@@ -199,6 +399,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val next = _sources.value + newSrc
         _sources.value = next
         store.saveSources(next)
+        showToast("已新增数据源：$cleanName")
+        return Result.success(Unit)
     }
 
     fun importSourcesJson(rawJson: String): Result<Int> {
@@ -208,6 +410,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val next = _sources.value + unique
             _sources.value = next
             store.saveSources(next)
+            showToast(if (unique.isNotEmpty()) "成功导入 ${unique.size} 个数据源" else "所选数据源均已存在")
             unique.size
         }
     }
@@ -218,17 +421,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         _sources.value = next
         store.saveSources(next)
+        showToast(if (enabled) "已启用该数据源" else "已停用该数据源")
     }
 
     fun deleteSource(sourceId: String) {
-        if (_sources.value.size <= 1) return
+        if (_sources.value.size <= 1) {
+            showToast("至少需要保留一个数据源")
+            return
+        }
         val next = _sources.value.filterNot { it.id == sourceId }
         _sources.value = next
         store.saveSources(next)
         if (_activeSourceId.value == sourceId) {
-            _activeSourceId.value = next.first().id
+            val fallbackId = next.first().id
+            _activeSourceId.value = fallbackId
+            store.saveActiveSourceId(fallbackId)
             loadHome("", 1, false)
         }
+        showToast("已删除数据源")
+    }
+
+    private fun latencyStatus(ms: Long?): String = when {
+        ms == null -> "timeout"
+        ms > 1200L -> "slow"
+        else -> "online"
     }
 
     fun pingSource(sourceId: String) {
@@ -238,15 +454,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (it.id == sourceId) it.copy(status = "testing") else it
             }
             val ms = repository.pingSource(target)
+            val status = latencyStatus(ms)
             _sources.value = _sources.value.map {
-                if (it.id == sourceId) {
-                    it.copy(
-                        latencyMs = ms,
-                        status = if (ms != null) "online" else "timeout"
-                    )
-                } else it
+                if (it.id == sourceId) it.copy(latencyMs = ms, status = status) else it
             }
             store.saveSources(_sources.value)
+            showToast(if (ms != null) "${target.name} 响应 ${ms}ms" else "${target.name} 连接超时")
+        }
+    }
+
+    fun pingAllSources() {
+        if (_isPingingAll.value) return
+        val currentList = _sources.value
+        viewModelScope.launch {
+            _isPingingAll.value = true
+            _sources.value = currentList.map { it.copy(status = "testing") }
+            currentList.map { src ->
+                async {
+                    val ms = repository.pingSource(src)
+                    val status = latencyStatus(ms)
+                    _sources.value = _sources.value.map {
+                        if (it.id == src.id) it.copy(latencyMs = ms, status = status) else it
+                    }
+                }
+            }.awaitAll()
+            store.saveSources(_sources.value)
+            _isPingingAll.value = false
+            showToast("全部数据源测速完成")
         }
     }
 }

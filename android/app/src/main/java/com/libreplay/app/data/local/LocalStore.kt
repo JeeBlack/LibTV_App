@@ -3,6 +3,7 @@ package com.libreplay.app.data.local
 import android.content.Context
 import com.libreplay.app.data.mock.DemoMockSource
 import com.libreplay.app.data.model.FavoriteEntry
+import com.libreplay.app.data.model.PlayerSettings
 import com.libreplay.app.data.model.VideoSource
 import com.libreplay.app.data.model.WatchHistoryEntry
 import kotlinx.serialization.encodeToString
@@ -14,6 +15,7 @@ class LocalStore(context: Context) {
     private val json = Json {
         ignoreUnknownKeys = true
         coerceInputValues = true
+        isLenient = true
     }
 
     fun loadSources(): List<VideoSource> {
@@ -26,6 +28,14 @@ class LocalStore(context: Context) {
 
     fun saveSources(sources: List<VideoSource>) {
         prefs.edit().putString(KEY_SOURCES, json.encodeToString(sources)).apply()
+    }
+
+    fun loadActiveSourceId(): String? {
+        return prefs.getString(KEY_ACTIVE_SOURCE, null)
+    }
+
+    fun saveActiveSourceId(sourceId: String) {
+        prefs.edit().putString(KEY_ACTIVE_SOURCE, sourceId).apply()
     }
 
     fun loadHistory(): List<WatchHistoryEntry> {
@@ -55,10 +65,21 @@ class LocalStore(context: Context) {
         prefs.edit().putString(KEY_SEARCH_HISTORY, json.encodeToString(items.take(12))).apply()
     }
 
+    fun loadSettings(): PlayerSettings {
+        val raw = prefs.getString(KEY_SETTINGS, null) ?: return PlayerSettings()
+        return runCatching { json.decodeFromString<PlayerSettings>(raw) }.getOrDefault(PlayerSettings())
+    }
+
+    fun saveSettings(settings: PlayerSettings) {
+        prefs.edit().putString(KEY_SETTINGS, json.encodeToString(settings)).apply()
+    }
+
     companion object {
         private const val KEY_SOURCES = "custom_sources_json"
+        private const val KEY_ACTIVE_SOURCE = "active_source_id"
         private const val KEY_HISTORY = "watch_history_json"
         private const val KEY_FAVORITES = "favorites_json"
         private const val KEY_SEARCH_HISTORY = "search_history_json"
+        private const val KEY_SETTINGS = "player_settings_json"
     }
 }

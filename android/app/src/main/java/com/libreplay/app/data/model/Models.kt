@@ -11,22 +11,31 @@ data class VideoSource(
     val enabled: Boolean = true,
     val isMock: Boolean = false,
     val latencyMs: Long? = null,
-    val status: String = "idle" // idle, testing, online, timeout
+    val status: String = "idle" // idle, testing, online, slow, timeout
+)
+
+@Serializable
+data class PlayerSettings(
+    val adFilterEnabled: Boolean = true,
+    val autoPlayNext: Boolean = true,
+    val defaultSpeed: Float = 1.0f,
+    val skipIntroSec: Int = 90
 )
 
 @Serializable
 data class CmsClass(
     @SerialName("type_id") val typeId: String = "",
-    @SerialName("type_name") val typeName: String = ""
+    @SerialName("type_name") val typeName: String = "",
+    @SerialName("type_pid") val typePid: String = ""
 )
 
 @Serializable
 data class CmsVodDto(
-    @SerialName("vod_id") val vodId: Long = 0L,
+    @SerialName("vod_id") val vodId: String = "",
     @SerialName("vod_name") val vodName: String = "",
     @SerialName("vod_pic") val vodPic: String = "",
     @SerialName("vod_remarks") val vodRemarks: String = "",
-    @SerialName("type_id") val typeId: Long = 0L,
+    @SerialName("type_id") val typeId: String = "",
     @SerialName("type_name") val typeName: String = "",
     @SerialName("vod_year") val vodYear: String = "",
     @SerialName("vod_area") val vodArea: String = "",
@@ -42,7 +51,7 @@ data class CmsVodDto(
 data class CmsResponseDto(
     val code: Int = 1,
     val msg: String = "",
-    val page: Int = 1,
+    val page: String = "1",
     val pagecount: Int = 1,
     val total: Int = 0,
     @SerialName("class") val categories: List<CmsClass> = emptyList(),
@@ -105,5 +114,31 @@ data class FavoriteEntry(
     val vodPic: String,
     val vodRemarks: String = "",
     val vodYear: String = "",
+    val vodScore: String = "",
     val savedAt: Long = System.currentTimeMillis()
 )
+
+data class SearchProgress(
+    val completed: Int = 0,
+    val failed: Int = 0,
+    val total: Int = 0
+)
+
+fun normalizeScore(raw: String?): String {
+    val trimmed = raw?.trim().orEmpty()
+    if (trimmed.isEmpty()) return ""
+    val num = trimmed.toDoubleOrNull()
+    return if (num != null && num <= 0.0) "" else trimmed
+}
+
+fun formatTimeMs(ms: Long, forceHours: Boolean = false): String {
+    val safeSec = (ms.coerceAtLeast(0L) / 1000L)
+    val h = safeSec / 3600L
+    val m = (safeSec % 3600L) / 60L
+    val s = safeSec % 60L
+    return if (h > 0L || forceHours) {
+        "%02d:%02d:%02d".format(h, m, s)
+    } else {
+        "%02d:%02d".format(m, s)
+    }
+}
